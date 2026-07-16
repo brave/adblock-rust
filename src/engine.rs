@@ -290,42 +290,6 @@ impl Engine {
         self.blocker.get_csp_directives(request)
     }
 
-    /// Sets this engine's tags to be _only_ the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn use_tags(&mut self, tags: &[&str]) {
-        self.blocker.use_tags(tags);
-    }
-
-    /// Sets this engine's tags to additionally include the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn enable_tags(&mut self, tags: &[&str]) {
-        self.blocker.enable_tags(tags);
-    }
-
-    /// Sets this engine's tags to no longer include the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn disable_tags(&mut self, tags: &[&str]) {
-        self.blocker.disable_tags(tags);
-    }
-
-    /// Checks if a given tag exists in this engine.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn tag_exists(&self, tag: &str) -> bool {
-        self.blocker.tags_enabled().contains(&tag.to_owned())
-    }
-
     /// Sets this engine's [Resource]s to be _only_ the ones provided in `resources`.
     ///
     /// The resources will be held in-memory. If you have special caching, management, or sharing
@@ -485,14 +449,10 @@ impl Engine {
     }
 
     fn use_flatbuffer_memory(&mut self, memory: VerifiedFlatbufferMemory) {
-        let current_tags = self.blocker.tags_enabled();
-
         let context = FilterDataContext::new(memory);
         self.filter_data_context = context;
         self.blocker =
             Blocker::from_context(FilterDataContextRef::clone(&self.filter_data_context));
-        self.blocker
-            .use_tags(&current_tags.iter().map(|s| &**s).collect::<Vec<_>>());
         self.cosmetic_cache = CosmeticFilterCache::from_context(FilterDataContextRef::clone(
             &self.filter_data_context,
         ));
