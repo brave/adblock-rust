@@ -114,10 +114,6 @@ impl Request {
         }
     }
 
-    pub(crate) fn get_tokens_for_match(&self) -> impl Iterator<Item = &utils::Hash> {
-        self.get_tokens().iter()
-    }
-
     pub(crate) fn get_tokens(&self) -> &Vec<utils::Hash> {
         &self.request_tokens
     }
