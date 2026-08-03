@@ -27,7 +27,8 @@ jobs:
 
       - name: Run benchmarks
         run: |
-          ./.github/scripts/run-benchmarks.sh | tee -a output.txt
+          set -o pipefail
+          ./.github/scripts/run-benchmarks.sh | tee output.txt
 
       - name: Store benchmark result
         uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
