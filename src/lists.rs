@@ -435,6 +435,7 @@ impl From<CosmeticFilter> for ParsedLine<'static> {
 }
 
 /// Unsuccessful result of parsing a single filter rule.
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum FilterParseError {
     #[error("network filter error: {0}")]

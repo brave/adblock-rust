@@ -60,6 +60,7 @@ pub enum RequestType {
 }
 
 /// Possible failure reasons when creating a [`Request`].
+#[non_exhaustive]
 #[derive(Debug, Error, PartialEq)]
 pub enum RequestError {
     #[error("hostname parsing failed")]

@@ -47,6 +47,7 @@ pub(crate) const HEADER_PREFIX_LENGTH: usize = PKG_VERSION_OFFSET + ADBLOCK_RUST
 const _: () = assert!(HEADER_PREFIX_LENGTH.is_multiple_of(MIN_ALIGNMENT));
 
 /// Failure cases for deserialization of the [crate::Engine].
+#[non_exhaustive]
 #[derive(Error, Debug, PartialEq)]
 pub enum DeserializationError {
     /// The serialized buffer is missing the expected header bytes, including a fixed 4-byte
