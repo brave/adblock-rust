@@ -79,13 +79,13 @@ mod tests {
                 debug_info.source_info[0].homepage,
                 Some("https://github.com/uBlockOrigin/uAssets".to_string())
             );
-            assert_eq!(debug_info.source_info[0].network_filter_count, 121548);
+            assert_eq!(debug_info.source_info[0].network_filter_count, 124684);
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            17306838073394802349
+            18004825757029527365
         } else {
-            8213262027833234018
+            11822522262176243161
         };
 
         assert_eq!(
