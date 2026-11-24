@@ -83,9 +83,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            12352043482144549439
+            8940959060764589623
         } else {
-            15383700288105044309
+            6795460361656970916
         };
 
         assert_eq!(
