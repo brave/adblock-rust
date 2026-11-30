@@ -33,6 +33,10 @@ table NetworkFilter {
 
   tag: string;
 
+  // PermissionMask (resources/mod.rs) of the list the filter was loaded from. Only stored for
+  // `$replace` filters, which are gated by it when queried.
+  permission: ubyte = 0;
+
   // Debug mode only
   raw_line: string;
   source_index: uint32 = 4294967295; // 0xFFFFFFFF
