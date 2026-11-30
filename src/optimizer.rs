@@ -1,6 +1,7 @@
 use crate::filters::network::{
     FilterPart, NetworkFilter, NetworkFilterMask, NetworkFilterMaskHelper,
 };
+use crate::regex_manager::LOOKAROUND;
 use itertools::*;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -19,6 +20,12 @@ pub fn is_filter_optimizable_by_patterns(filter: &NetworkFilter<'_>) -> bool {
         && !filter.is_hostname_anchor()
         && !filter.is_redirect()
         && !filter.is_csp()
+        // A fused set fails to compile if any of its patterns uses look-around
+        && !(filter.is_complete_regex()
+            && filter
+                .filter
+                .iter()
+                .any(|p| LOOKAROUND.iter().any(|l| p.contains(l))))
 }
 
 /// Fuse `NetworkFilter`s together by applying optimizations sequentially.

@@ -26,6 +26,7 @@ exclude = [
 addr = { version = "0.15", default-features = false, features = ["psl"], optional = true }
 percent-encoding = "2.1"
 regex = "1.13.1"
+fancy-regex = { version = "0.20.2", optional = true }
 bitflags = { version = "2.13.2", features = ["serde"] }
 itertools = "0.14"
 idna = "1.0.3"
@@ -88,7 +89,7 @@ harness = false
 # If disabling default features, consider explicitly re-enabling the
 # "embedded-domain-resolver" feature.
 default = ["embedded-domain-resolver", "full-regex-handling", "single-thread"]
-full-regex-handling = []
+full-regex-handling = ["dep:fancy-regex"]
 single-thread = [] # disables `Send` and `Sync` on `Engine`.
 debug-info = []
 css-validation = ["cssparser", "selectors", "precomputed-hash"]

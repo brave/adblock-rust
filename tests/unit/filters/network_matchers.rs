@@ -1237,35 +1237,26 @@ mod match_tests {
     }
 
     #[test]
-    #[cfg(feature = "debug-info")]
     fn check_lookaround_regex_handled() {
-        {
-            use crate::Engine;
-            let filter = r#"/^https?:\/\/([0-9a-z\-]+\.)?(9anime|animeland|animenova|animeplus|animetoon|animewow|gamestorrent|goodanime|gogoanime|igg-games|kimcartoon|memecenter|readcomiconline|toonget|toonova|watchcartoononline)\.[a-z]{2,4}\/(?!([Ee]xternal|[Ii]mages|[Ss]cripts|[Uu]ploads|ac|ajax|assets|combined|content|cov|cover|(img\/bg)|(img\/icon)|inc|jwplayer|player|playlist-cat-rss|static|thumbs|wp-content|wp-includes)\/)(.*)/$image,other,script,~third-party,xmlhttprequest,domain=~animeland.hu"#;
-            let engine = Engine::new_with_list_text(filter);
-            let url = "https://9anime.to/watch/episode-1";
-            let source = "https://9anime.to";
+        use crate::Engine;
+        let filter = r#"/^https?:\/\/([0-9a-z\-]+\.)?(9anime|animeland|animenova|animeplus|animetoon|animewow|gamestorrent|goodanime|gogoanime|igg-games|kimcartoon|memecenter|readcomiconline|toonget|toonova|watchcartoononline)\.[a-z]{2,4}\/(?!([Ee]xternal|[Ii]mages|[Ss]cripts|[Uu]ploads|ac|ajax|assets|combined|content|cov|cover|(img\/bg)|(img\/icon)|inc|jwplayer|player|playlist-cat-rss|static|thumbs|wp-content|wp-includes)\/)(.*)/$image,other,script,~third-party,xmlhttprequest,domain=~animeland.hu
+/^https?:\/\/(?:[a-z]{2}\.)?[0-9a-z]{5,16}\.[a-z]{3,7}\/[a-z](?=[a-z]{0,25}[0-9A-Z])[0-9a-zA-Z]{3,26}\/\d{3,6}(?:[?&][_a-z0-9]+=[-0-9a-zA-Z]+)*$/$script,3p,match-case"#;
+        let engine = Engine::new_with_list_text(filter);
+        let blocks = |url, source| {
             let request = request::Request::new(url, source, "script", "").unwrap();
-            assert_eq!(
-                engine
-                    .get_debug_info()
-                    .regex_debug_info
-                    .compiled_regex_count,
-                0
-            );
-            // Regex can't be compiled, so no match.
-            assert!(
-                !engine.check_network_request(&request).should_block(),
-                "Expected no match for {filter} on {url}"
-            );
-            assert_eq!(
-                engine
-                    .get_debug_info()
-                    .regex_debug_info
-                    .compiled_regex_count,
-                1
-            );
-        }
+            engine.check_network_request(&request).should_block()
+        };
+        let (nine, hub) = ("https://9anime.to", "https://123animehub.cc");
+        assert!(blocks("https://9anime.to/watch/episode-1", nine));
+        assert!(!blocks("https://9anime.to/ajax/episode-1", nine));
+        assert!(blocks(
+            "https://wv.cheriesjaunt.com/rRG95tX8dIMlgTrki/62717",
+            hub
+        ));
+        assert!(!blocks(
+            "https://wv.cheriesjaunt.com/rrgfstxpdmlgtrki/62717",
+            hub
+        ));
     }
 
     #[test]
