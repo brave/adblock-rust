@@ -32,6 +32,9 @@ use serde::{Deserialize, Serialize};
 /// powerful scriptlets like uBlock Origin's `trusted-set-cookie`, which has the ability to set
 /// arbitrary cookies to arbitrary values on visited sites.
 ///
+/// They are also used for `$replace` filters, which can rewrite any response body they match: see
+/// [`Engine::get_replace_rules`](crate::Engine::get_replace_rules).
+///
 /// ### Example
 ///
 /// ```

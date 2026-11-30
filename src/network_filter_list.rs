@@ -12,6 +12,7 @@ use crate::flatbuffers::containers::flat_multimap::FlatMultiMapView;
 use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
 use crate::regex_manager::RegexManager;
 use crate::request::Request;
+use crate::resources::PermissionMask;
 use crate::sourcemap::FilterRuleDebugInfo;
 use crate::utils::{Hash, ShortHash, to_short_hash};
 
@@ -20,6 +21,7 @@ use crate::utils::{Hash, ShortHash, to_short_hash};
 pub(crate) struct CheckResult {
     pub filter_mask: NetworkFilterMask,
     pub modifier_option: Option<String>,
+    pub permission: PermissionMask,
     pub debug_data: Option<FilterRuleDebugInfo>,
 }
 
@@ -212,6 +214,7 @@ impl NetworkFilterList<'_> {
                         && on_match(CheckResult {
                             filter_mask: filter.mask,
                             modifier_option: filter.modifier_option(),
+                            permission: filter.permission(),
                             debug_data: filter.get_rule_debug_info(),
                         })
                     {
