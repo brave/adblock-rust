@@ -36,6 +36,7 @@ pub mod fb {
         pub const VT_RAW_LINE: ::flatbuffers::VOffsetT = 24;
         pub const VT_SOURCE_INDEX: ::flatbuffers::VOffsetT = 26;
         pub const VT_LINE_NUMBER: ::flatbuffers::VOffsetT = 28;
+        pub const VT_PERMISSION: ::flatbuffers::VOffsetT = 30;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -85,6 +86,7 @@ pub mod fb {
                 builder.add_opt_domains(x);
             }
             builder.add_mask(args.mask);
+            builder.add_permission(args.permission);
             builder.finish()
         }
 
@@ -114,6 +116,7 @@ pub mod fb {
                 .map(|x| alloc::string::ToString::to_string(x));
             let source_index = self.source_index();
             let line_number = self.line_number();
+            let permission = self.permission();
             NetworkFilterT {
                 mask,
                 opt_domains,
@@ -128,6 +131,7 @@ pub mod fb {
                 raw_line,
                 source_index,
                 line_number,
+                permission,
             }
         }
 
@@ -288,6 +292,17 @@ pub mod fb {
                     .unwrap()
             }
         }
+        #[inline]
+        pub fn permission(&self) -> u8 {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<u8>(NetworkFilter::VT_PERMISSION, Some(0))
+                    .unwrap()
+            }
+        }
     }
 
     impl ::flatbuffers::Verifiable for NetworkFilter<'_> {
@@ -344,6 +359,7 @@ pub mod fb {
                 )?
                 .visit_field::<u32>("source_index", Self::VT_SOURCE_INDEX, false)?
                 .visit_field::<u32>("line_number", Self::VT_LINE_NUMBER, false)?
+                .visit_field::<u8>("permission", Self::VT_PERMISSION, false)?
                 .finish();
             Ok(())
         }
@@ -366,6 +382,7 @@ pub mod fb {
         pub raw_line: Option<::flatbuffers::WIPOffset<&'a str>>,
         pub source_index: u32,
         pub line_number: u32,
+        pub permission: u8,
     }
     impl<'a> Default for NetworkFilterArgs<'a> {
         #[inline]
@@ -384,6 +401,7 @@ pub mod fb {
                 raw_line: None,
                 source_index: 4294967295,
                 line_number: 4294967295,
+                permission: 0,
             }
         }
     }
@@ -494,6 +512,11 @@ pub mod fb {
                 .push_slot::<u32>(NetworkFilter::VT_LINE_NUMBER, line_number, 4294967295);
         }
         #[inline]
+        pub fn add_permission(&mut self, permission: u8) {
+            self.fbb_
+                .push_slot::<u8>(NetworkFilter::VT_PERMISSION, permission, 0);
+        }
+        #[inline]
         pub fn new(
             _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
         ) -> NetworkFilterBuilder<'a, 'b, A> {
@@ -526,6 +549,7 @@ pub mod fb {
             ds.field("raw_line", &self.raw_line());
             ds.field("source_index", &self.source_index());
             ds.field("line_number", &self.line_number());
+            ds.field("permission", &self.permission());
             ds.finish()
         }
     }
@@ -545,6 +569,7 @@ pub mod fb {
         pub raw_line: Option<alloc::string::String>,
         pub source_index: u32,
         pub line_number: u32,
+        pub permission: u8,
     }
     impl Default for NetworkFilterT {
         fn default() -> Self {
@@ -562,6 +587,7 @@ pub mod fb {
                 raw_line: None,
                 source_index: 4294967295,
                 line_number: 4294967295,
+                permission: 0,
             }
         }
     }
@@ -589,6 +615,7 @@ pub mod fb {
             let raw_line = self.raw_line.as_ref().map(|x| _fbb.create_string(x));
             let source_index = self.source_index;
             let line_number = self.line_number;
+            let permission = self.permission;
             NetworkFilter::create(
                 _fbb,
                 &NetworkFilterArgs {
@@ -605,6 +632,7 @@ pub mod fb {
                     raw_line,
                     source_index,
                     line_number,
+                    permission,
                 },
             )
         }
