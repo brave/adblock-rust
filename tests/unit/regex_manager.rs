@@ -85,3 +85,28 @@ mod tests {
         assert_eq!(get_active_regex_count(&regex_manager), 1);
     }
 }
+
+#[cfg(all(test, feature = "full-regex-handling"))]
+mod lookaround_tests {
+    use super::super::without_lookaround;
+
+    #[test]
+    fn without_lookaround_keeps_escapes_and_classes() {
+        assert_eq!(
+            without_lookaround(r"a(?=b(c))d(?<!e)f").as_deref(),
+            Some("adf")
+        );
+        assert_eq!(
+            without_lookaround(r"\(?=x[(?!]y").as_deref(),
+            Some(r"\(?=x[(?!]y")
+        );
+        assert_eq!(without_lookaround(r"x[]a(?=y)]z"), None);
+        assert_eq!(without_lookaround(r"x[a[b](?=y)]z"), None);
+        assert_eq!(
+            without_lookaround(r"(a)(?<=a)(?![b\)]\.)c").as_deref(),
+            Some("(a)c")
+        );
+        assert_eq!(without_lookaround(r"[\](?=x)]"), None);
+        assert_eq!(without_lookaround(r"[^](?=x)]"), None);
+    }
+}
