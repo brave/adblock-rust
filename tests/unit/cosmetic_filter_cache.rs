@@ -520,6 +520,22 @@ mod cosmetic_cache_tests {
     const EMPTY: &[&str] = &[];
 
     #[test]
+    fn generic_selectors_survive_hash_index_growth() {
+        let rules = [
+            "##.k0.ad",
+            "##.k1.ad",
+            "##.k2.ad",
+            "###k0 > div",
+            "###k1 > div",
+            "###k2 > div",
+        ];
+        let cfcache = CosmeticFilterCache::from_rules(rules);
+
+        let out = cfcache.hidden_class_id_selectors(["k2"], ["k2"], &HashSet::default());
+        assert_eq!(out, [".k2.ad", "#k2 > div"]);
+    }
+
+    #[test]
     fn matching_hidden_class_id_selectors() {
         let rules = [
             "##.a-class",
