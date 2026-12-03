@@ -303,11 +303,13 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
 
     fn try_from(v: NetworkFilter) -> Result<Self, Self::Error> {
         static SPECIAL_CHARS: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r##"([.+?^${}()|\[\]\\])"##).unwrap());
+            LazyLock::new(|| Regex::new(r##"([.+?${}()|\[\]\\])"##).unwrap());
         static REPLACE_WILDCARDS: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r##"\*"##).unwrap());
         static TRAILING_SEPARATOR: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r##"\^$"##).unwrap());
+        static REPLACE_SEPARATORS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r##"\^"##).unwrap());
         if let Some(raw_line) = v.raw_line.as_deref() {
             if v.is_redirect() {
                 return Err(CbRuleCreationFailure::NetworkRedirectUnsupported);
@@ -351,8 +353,10 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                     let without_trailing_separator = TRAILING_SEPARATOR.replace_all(&part, "");
                     let escaped_special_chars =
                         SPECIAL_CHARS.replace_all(&without_trailing_separator, r##"\$1"##);
+                    let with_fixed_separators =
+                        REPLACE_SEPARATORS.replace_all(&escaped_special_chars, "[^a-zA-Z0-9_.%-]");
                     let with_fixed_wildcards =
-                        REPLACE_WILDCARDS.replace_all(&escaped_special_chars, ".*");
+                        REPLACE_WILDCARDS.replace_all(&with_fixed_separators, ".*");
 
                     let mut url_filter = format!(
                         "^[^:]+:(//)?([^/]+\\.)?{}",
@@ -375,8 +379,10 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                     let without_trailing_separator = TRAILING_SEPARATOR.replace_all(&part, "");
                     let escaped_special_chars =
                         SPECIAL_CHARS.replace_all(&without_trailing_separator, r##"\$1"##);
+                    let with_fixed_separators =
+                        REPLACE_SEPARATORS.replace_all(&escaped_special_chars, "[^a-zA-Z0-9_.%-]");
                     let with_fixed_wildcards =
-                        REPLACE_WILDCARDS.replace_all(&escaped_special_chars, ".*");
+                        REPLACE_WILDCARDS.replace_all(&with_fixed_separators, ".*");
                     let mut url_filter = if v.mask.contains(NetworkFilterMask::IS_LEFT_ANCHOR) {
                         format!("^{with_fixed_wildcards}")
                     } else {
