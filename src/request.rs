@@ -86,6 +86,7 @@ fn cpt_match_type(cpt: &str) -> RequestType {
 }
 
 /// A network [`Request`], used as an interface for network blocking in the [`crate::Engine`].
+/// test.
 #[derive(Clone, Debug)]
 pub struct Request {
     pub request_type: RequestType,
