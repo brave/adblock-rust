@@ -114,10 +114,6 @@ impl Request {
         }
     }
 
-    pub(crate) fn get_tokens(&self) -> &Vec<utils::Hash> {
-        &self.request_tokens
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn from_detailed_parameters(
         raw_type: &str,
