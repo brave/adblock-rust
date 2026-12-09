@@ -69,6 +69,9 @@ pub struct RegexDebugEntry {
 pub enum CompiledRegex {
     Compiled(BytesRegex),
     CompiledSet(BytesRegexSet),
+    /// Patterns the `regex` crate rejects, such as look-around, with an optional `regex` prefilter.
+    #[cfg(feature = "full-regex-handling")]
+    CompiledFancy(Option<Regex>, fancy_regex::Regex),
     MatchAll,
     RegexParsingError(regex::Error),
 }
@@ -84,6 +87,11 @@ impl CompiledRegex {
                 // println!("Matching {} against RegexSet: {:?}", pattern, matches);
                 r.is_match(pattern.as_bytes())
             }
+            #[cfg(feature = "full-regex-handling")]
+            CompiledRegex::CompiledFancy(pre, r) => {
+                pre.as_ref().is_none_or(|pre| pre.is_match(pattern))
+                    && r.is_match(pattern).unwrap_or(false)
+            }
         }
     }
 }
@@ -95,6 +103,8 @@ impl fmt::Display for CompiledRegex {
             CompiledRegex::RegexParsingError(_e) => write!(f, "ERROR"), // no match if regex didn't even compile
             CompiledRegex::Compiled(r) => write!(f, "{}", r.as_str()),
             CompiledRegex::CompiledSet(r) => write!(f, "{}", r.patterns().join(" | ")),
+            #[cfg(feature = "full-regex-handling")]
+            CompiledRegex::CompiledFancy(_, r) => write!(f, "{}", r.as_str()),
         }
     }
 }
@@ -161,6 +171,58 @@ where
     )
 }
 
+/// Backtracking steps per URL (fancy-regex default: 1,000,000); hitting it counts as no match.
+#[cfg(feature = "full-regex-handling")]
+const FANCY_BACKTRACK_LIMIT: usize = 10_000;
+
+pub(crate) const LOOKAROUND: [&str; 4] = ["(?=", "(?!", "(?<=", "(?<!"];
+
+/// Drops look-around groups, leaving a superset that can reject URLs before `fancy_regex` runs.
+#[cfg(feature = "full-regex-handling")]
+fn without_lookaround(pattern: &str) -> Option<String> {
+    let mut out = String::with_capacity(pattern.len());
+    let mut skip = 0;
+    let mut chars = pattern.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if c == '\\' {
+            let escaped = chars.next().map(|(_, e)| e);
+            if skip == 0 {
+                out.push(c);
+                out.extend(escaped);
+            }
+            continue;
+        }
+        // Copy classes whole; bail on ones containing `[` or a literal `]`
+        if c == '[' {
+            let end = pattern[i + 1..].find(']')? + i + 1;
+            let class = &pattern[i..=end];
+            let inner = &class[1..];
+            if inner.starts_with(']')
+                || inner.starts_with("^]")
+                || inner.contains('[')
+                || class.ends_with("\\]")
+            {
+                return None;
+            }
+            while chars.peek().is_some_and(|&(j, _)| j <= end) {
+                chars.next();
+            }
+            if skip == 0 {
+                out.push_str(class);
+            }
+            continue;
+        }
+        if c == '(' && (skip > 0 || LOOKAROUND.iter().any(|l| pattern[i..].starts_with(l))) {
+            skip += 1;
+        } else if c == ')' && skip > 0 {
+            skip -= 1;
+        } else if skip == 0 {
+            out.push(c);
+        }
+    }
+    Some(out)
+}
+
 /// Compiles a filter pattern to a regex. This is only performed *lazily* for
 /// filters containing at least a * or ^ symbol. Because Regexes are expansive,
 /// we try to convert some patterns to plain filters.
@@ -220,10 +282,19 @@ where
         let pattern = &escaped_patterns[0];
         match BytesRegexBuilder::new(pattern).unicode(false).build() {
             Ok(compiled) => CompiledRegex::Compiled(compiled),
-            Err(e) => {
-                // println!("Regex parsing failed ({:?})", e);
-                CompiledRegex::RegexParsingError(e)
-            }
+            #[cfg(feature = "full-regex-handling")]
+            Err(e) => match fancy_regex::RegexBuilder::new(pattern)
+                .backtrack_limit(FANCY_BACKTRACK_LIMIT)
+                .build()
+            {
+                Ok(compiled) => {
+                    let prefilter = without_lookaround(pattern).and_then(|p| Regex::new(&p).ok());
+                    CompiledRegex::CompiledFancy(prefilter, compiled)
+                }
+                Err(_) => CompiledRegex::RegexParsingError(e),
+            },
+            #[cfg(not(feature = "full-regex-handling"))]
+            Err(e) => CompiledRegex::RegexParsingError(e),
         }
     } else {
         match BytesRegexSetBuilder::new(escaped_patterns)
