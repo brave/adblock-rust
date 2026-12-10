@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.7] - 2026-12-10
+
+### Fixed
+- A leak where a small number of generic cosmetic rules were silently dropped during `Engine` creation.
+
 ## [0.13.6] - 2026-11-17
 
 ### Added
