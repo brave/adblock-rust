@@ -14,7 +14,7 @@ use crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory;
 use crate::lists::{FilterSet, ParseOptions, ParsedLine, parse_filter};
 use crate::regex_manager::RegexManagerDiscardPolicy;
 use crate::request::Request;
-use crate::resources::{Resource, ResourceStorage, ResourceStorageBackend};
+use crate::resources::{PermissionMask, Resource, ResourceStorage, ResourceStorageBackend};
 
 pub use crate::data_format::DeserializationError;
 
@@ -295,8 +295,18 @@ impl Engine {
     /// Rules are returned in lexical order of their value. An exception such as
     /// `@@||example.com^$replace` disables all matching rules, and one with a value disables only
     /// the rule with the same value.
-    pub fn get_replace_rules(&self, request: &Request) -> Option<Vec<ReplaceRule>> {
-        self.blocker.get_replace_rules(request)
+    ///
+    /// Since a `$replace` rule can rewrite any response body it matches, it is only returned if the
+    /// list it comes from was loaded with all the `required` permissions (see
+    /// [`ParseOptions::permissions`](crate::lists::ParseOptions::permissions)), exactly like
+    /// scriptlet permissions are checked. An empty `required` mask is satisfied by every list, so
+    /// pass the permissions of your trusted lists to not apply rules from the other ones.
+    pub fn get_replace_rules(
+        &self,
+        request: &Request,
+        required: PermissionMask,
+    ) -> Option<Vec<ReplaceRule>> {
+        self.blocker.get_replace_rules(request, required)
     }
 
     /// Sets this engine's tags to be _only_ the ones provided in `tags`.

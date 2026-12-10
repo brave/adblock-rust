@@ -247,7 +247,9 @@ mod tests {
         request_type: &str,
     ) -> Vec<crate::ReplaceRule> {
         let request = replace_request(url, source, request_type);
-        engine.get_replace_rules(&request).unwrap_or_default()
+        engine
+            .get_replace_rules(&request, Default::default())
+            .unwrap_or_default()
     }
 
     #[test]
@@ -329,6 +331,92 @@ mod tests {
     }
 
     #[test]
+    fn replace_rules_require_the_permissions_of_the_list() {
+        use crate::resources::PermissionMask;
+        const TRUSTED: PermissionMask = PermissionMask::from_bits(0b00000001);
+        const OTHER: PermissionMask = PermissionMask::from_bits(0b00000010);
+        const BOTH: PermissionMask = PermissionMask::from_bits(0b00000011);
+
+        let mut filter_set = FilterSet::new(false);
+        let mut add = |rule: &str, permissions| {
+            filter_set.add_filter_list(
+                rule.to_string(),
+                ParseOptions {
+                    permissions,
+                    ..Default::default()
+                },
+            );
+        };
+        add("||example.com^$replace=/none/0/", Default::default());
+        add("||example.com^$replace=/trusted/1/", TRUSTED);
+        add("||example.com^$replace=/other/2/", OTHER);
+        add("||example.com^$replace=/both/3/", BOTH);
+        // An exception disables a rule whatever the permissions of its list are.
+        add(
+            "@@||example.com/skip^$replace=/trusted/1/",
+            Default::default(),
+        );
+        add("@@||example.com/skip-all^$replace", Default::default());
+        let engine = Engine::new_with_filter_set(filter_set);
+
+        let patterns = |url: &str, required| {
+            let request = replace_request(url, "https://example.org", "xmlhttprequest");
+            engine
+                .get_replace_rules(&request, required)
+                .unwrap_or_default()
+                .iter()
+                .map(|rule| regex_parts(rule).0.to_string())
+                .collect::<Vec<_>>()
+        };
+        let url = "https://example.com/data";
+
+        // A list can authorize the rules requiring a subset of its permissions.
+        assert_eq!(patterns(url, TRUSTED), ["both", "trusted"]);
+        assert_eq!(patterns(url, OTHER), ["both", "other"]);
+        assert_eq!(patterns(url, BOTH), ["both"]);
+        // Nothing is required, so every list is allowed.
+        assert_eq!(
+            patterns(url, Default::default()),
+            ["both", "none", "other", "trusted"]
+        );
+        // No list holds this permission.
+        assert!(patterns(url, PermissionMask::from_bits(0b00000100)).is_empty());
+
+        assert_eq!(patterns("https://example.com/skip", TRUSTED), ["both"]);
+        assert!(patterns("https://example.com/skip-all", Default::default()).is_empty());
+    }
+
+    #[test]
+    fn replace_rules_permissions_survive_serialization() {
+        use crate::resources::PermissionMask;
+        const TRUSTED: PermissionMask = PermissionMask::from_bits(0b00000001);
+        let mut filter_set = FilterSet::new(false);
+        filter_set.add_filter_list(
+            "||example.com^$replace=/a/b/".to_string(),
+            ParseOptions {
+                permissions: TRUSTED,
+                ..Default::default()
+            },
+        );
+        filter_set.add_filter_list(
+            "||example.com^$replace=/c/d/".to_string(),
+            Default::default(),
+        );
+        let engine = Engine::new_with_filter_set(filter_set);
+        let mut restored = Engine::default();
+        restored.deserialize(&engine.serialize()).unwrap();
+
+        let request = replace_request(
+            "https://example.com/data",
+            "https://example.org",
+            "xmlhttprequest",
+        );
+        let rules = restored.get_replace_rules(&request, TRUSTED).unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(regex_parts(&rules[0]).0, "a");
+    }
+
+    #[test]
     fn replace_rules_do_not_change_blocking_results() {
         let engine = Engine::new_with_list_text(
             "||example.com^$replace=/a/b/\n@@||example.com^$replace\n||blocked.com^",
@@ -348,7 +436,11 @@ mod tests {
             "xmlhttprequest",
         );
         assert!(engine.check_network_request(&blocked).should_block());
-        assert!(engine.get_replace_rules(&blocked).is_none());
+        assert!(
+            engine
+                .get_replace_rules(&blocked, Default::default())
+                .is_none()
+        );
     }
 
     #[test]

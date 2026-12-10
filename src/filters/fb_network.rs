@@ -6,6 +6,7 @@ use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
 
 use crate::regex_manager::RegexManager;
 use crate::request::Request;
+use crate::resources::PermissionMask;
 
 use crate::filters::flatbuffer_generated::fb;
 use crate::sourcemap::{FilterRuleDebugInfo, SourceLocation};
@@ -122,6 +123,11 @@ impl<'a> FlatNetworkFilter<'a> {
     #[inline(always)]
     pub fn tag(&self) -> Option<&'a str> {
         self.fb_filter.tag()
+    }
+
+    #[inline(always)]
+    pub fn permission(&self) -> PermissionMask {
+        PermissionMask::from_bits(self.fb_filter.permission())
     }
 
     #[inline(always)]
