@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use crate::filters::fb_network_builder::NetworkFilterListId;
 use crate::filters::filter_data_context::FilterDataContextRef;
-use crate::filters::network::NetworkFilterMaskHelper;
+use crate::filters::network::{NetworkFilterMask, NetworkFilterMaskHelper};
 use crate::network_filter_list::NetworkFilterList;
 use crate::regex_manager::{RegexManager, RegexManagerDiscardPolicy};
 use crate::request::Request;
@@ -407,6 +407,7 @@ impl Blocker {
         {
             return None;
         }
+        let cpt_mask = NetworkFilterMask::from(&request.request_type);
 
         let mut regex_manager = self.borrow_regex_manager();
         let filters = self
@@ -421,6 +422,9 @@ impl Blocker {
         let mut enabled_directives: HashSet<&str> = HashSet::new();
 
         for filter in filters.iter() {
+            if !filter.filter_mask.contains(cpt_mask) {
+                continue;
+            }
             if filter.filter_mask.is_exception() {
                 if let Some(csp_directive) = &filter.modifier_option {
                     disabled_directives.insert(csp_directive);

@@ -456,7 +456,12 @@ fn validate_options(options: &[NetworkFilterOption<'_>]) -> Result<(), NetworkFi
         if matches!(option, NetworkFilterOption::Csp(..)) {
             has_csp = true;
             modifier_options += 1;
-        } else if option.is_content_type() {
+        } else if option.is_content_type()
+            && !matches!(
+                option,
+                NetworkFilterOption::Document | NetworkFilterOption::Subdocument(true)
+            )
+        {
             has_content_type = true;
         } else if option.is_redirection() || matches!(option, NetworkFilterOption::Removeparam(..))
         {
@@ -639,7 +644,7 @@ impl<'a> NetworkFilter<'a> {
                 };
             }
 
-            options.into_iter().for_each(|option| {
+            for option in options {
                 match option {
                     NetworkFilterOption::Domain(domains) => {
                         hash_pipe_delimited_domains(
@@ -686,10 +691,6 @@ impl<'a> NetworkFilter<'a> {
                     }
                     NetworkFilterOption::Csp(value) => {
                         features_mask.set(NetworkFilterFeaturesMask::IS_CSP, true);
-                        // CSP rules can never have content types, and should always match against
-                        // subdocument and document rules. Rules do not match against document
-                        // requests by default, so this must be explicitly added.
-                        mask.set(NetworkFilterMask::FROM_DOCUMENT, true);
                         modifier_option = value;
                     }
                     NetworkFilterOption::Generichide => {
@@ -732,9 +733,13 @@ impl<'a> NetworkFilter<'a> {
                         }
                     }
                 }
-            });
+            }
         }
 
+        if features_mask.contains(NetworkFilterFeaturesMask::IS_CSP) && cpt_mask_positive.is_empty()
+        {
+            mask.set(NetworkFilterMask::FROM_DOCUMENT, true);
+        }
         mask |= cpt_mask_positive;
 
         // If any negated "network" types were set, then implicitly enable all network types.
