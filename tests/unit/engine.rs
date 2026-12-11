@@ -271,13 +271,13 @@ mod tests {
                 debug_info.source_info[0].homepage,
                 Some("https://github.com/uBlockOrigin/uAssets".to_string())
             );
-            assert_eq!(debug_info.source_info[0].network_filter_count, 121567);
+            assert_eq!(debug_info.source_info[0].network_filter_count, 121579);
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            16841354033224424797
+            11217406021700826459
         } else {
-            322673797054364264
+            5917680539621302435
         };
 
         assert_eq!(
@@ -1362,6 +1362,80 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
             assert_eq!(csp("https://www.youtube.com/embed", source), None);
         }
         assert_eq!(csp("https://embed.example/x", "https://other.com/"), None);
+    }
+
+    #[test]
+    fn csp_document_option_with_to() {
+        let engine = Engine::new_with_list_text(
+            "*$doc,csp=script-src-attr 'none',to=flatpanelshd.com|sportsrec.com|badmouth1.com|jin115.com|picrew.me|lamire.jp",
+        );
+        let page = "https://www.flatpanelshd.com/article";
+        let other = "https://example.org/";
+        for (url, source, kind, expected) in [
+            (page, other, "main_frame", Some("script-src-attr 'none'")),
+            (page, other, "sub_frame", None),
+            (other, page, "main_frame", None),
+        ] {
+            assert_eq!(
+                engine
+                    .get_csp_directives(&to_req(url, source, kind))
+                    .as_deref(),
+                expected,
+                "{url} {kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn csp_document_subdocument_options() {
+        for (options, document, frame) in [
+            ("csp=default-src 'none'", true, true),
+            ("doc,csp=default-src 'none'", true, false),
+            ("csp=default-src 'none',document", true, false),
+            ("frame,csp=default-src 'none'", false, true),
+            ("csp=default-src 'none',subdocument", false, true),
+            ("subdocument,doc,csp=default-src 'none'", true, true),
+        ] {
+            let engine = Engine::new_with_list_text(format!("||example.com^${options}"));
+            for (kind, applies) in [
+                ("main_frame", document),
+                ("sub_frame", frame),
+                ("script", false),
+            ] {
+                let request = to_req("https://example.com/", "https://source.example/", kind);
+                assert_eq!(
+                    engine.get_csp_directives(&request).as_deref(),
+                    applies.then_some("default-src 'none'"),
+                    "{options} {kind}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn csp_document_subdocument_exceptions() {
+        let all: &[&str] = &["script-src 'none'", "script-src-attr 'none'"];
+        let remaining: &[&str] = &["script-src-attr 'none'"];
+        for (exception, document, frame) in [
+            ("doc,csp=script-src 'none'", remaining, all),
+            ("frame,csp=script-src 'none'", all, remaining),
+            ("csp=script-src 'none'", remaining, remaining),
+            ("doc,csp", &[][..], all),
+            ("frame,csp", all, &[]),
+            ("csp", &[], &[]),
+        ] {
+            let engine = Engine::new_with_list_text(format!(
+                "||example.com^$csp=script-src 'none'\n||example.com^$csp=script-src-attr 'none'\n@@||example.com^${exception}"
+            ));
+            for (kind, expected) in [("main_frame", document), ("sub_frame", frame)] {
+                let request = to_req("https://example.com/", "https://source.example/", kind);
+                let result = engine.get_csp_directives(&request);
+                let mut directives: Vec<_> =
+                    result.iter().flat_map(|value| value.split(',')).collect();
+                directives.sort_unstable();
+                assert_eq!(directives, expected, "{exception} {kind}");
+            }
+        }
     }
 
     /// `$badfilter` has to disable only the filter it really duplicates.
