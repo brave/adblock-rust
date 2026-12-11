@@ -631,12 +631,12 @@ impl TryFrom<CosmeticFilter> for CbRule {
                     }
                     LocationType::Hostname => {
                         if let Ok(encoded) = idna::domain_to_ascii(location) {
-                            hostnames_vec.push(encoded);
+                            hostnames_vec.push(format!("*{encoded}"));
                         }
                     }
                     LocationType::NotHostname => {
                         if let Ok(encoded) = idna::domain_to_ascii(location) {
-                            not_hostnames_vec.push(encoded);
+                            not_hostnames_vec.push(format!("*{encoded}"));
                         }
                     }
                 },

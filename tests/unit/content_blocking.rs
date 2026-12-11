@@ -217,7 +217,7 @@ mod ab2cb_tests {
             "trigger": {
                 "url-filter": ".*",
                 "unless-domain": [
-                    "thedailygreen.com"
+                    "*thedailygreen.com"
                 ]
             }
         }]"####,
@@ -232,8 +232,8 @@ mod ab2cb_tests {
             "trigger": {
                 "url-filter": ".*",
                 "unless-domain": [
-                    "sprouts.com",
-                    "tbns.com.au"
+                    "*sprouts.com",
+                    "*tbns.com.au"
                 ]
             }
         }]"####,
@@ -248,7 +248,7 @@ mod ab2cb_tests {
             "trigger": {
                 "url-filter": ".*",
                 "unless-domain": [
-                    "santander.co.uk"
+                    "*santander.co.uk"
                 ]
             }
         }]"####,
@@ -263,8 +263,8 @@ mod ab2cb_tests {
             "trigger": {
                 "url-filter": ".*",
                 "if-domain": [
-                    "search.safefinder.com",
-                    "search.snapdo.com"
+                    "*search.safefinder.com",
+                    "*search.snapdo.com"
                 ]
             }
         }]"####,
@@ -279,7 +279,37 @@ mod ab2cb_tests {
             "trigger": {
                 "url-filter": ".*",
                 "if-domain": [
-                    "tweakguides.com"
+                    "*tweakguides.com"
+                ]
+            }
+        }]"####,
+        );
+        test_from_abp(
+            "theverge.com##.duet--ad",
+            r####"[{
+            "action": {
+                "type": "css-display-none",
+                "selector": ".duet--ad"
+            },
+            "trigger": {
+                "url-filter": ".*",
+                "if-domain": [
+                    "*theverge.com"
+                ]
+            }
+        }]"####,
+        );
+        test_from_abp(
+            "~theverge.com##.duet--ad2",
+            r####"[{
+            "action": {
+                "type": "css-display-none",
+                "selector": ".duet--ad2"
+            },
+            "trigger": {
+                "url-filter": ".*",
+                "unless-domain": [
+                    "*theverge.com"
                 ]
             }
         }]"####,
