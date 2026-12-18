@@ -43,8 +43,8 @@ mod tests {
         assert_eq!(
             simple_example.source_hostname_hashes,
             Some(vec![
-                utils::fast_hash("example.com"),
-                utils::fast_hash("com")
+                utils::domain_hash("example.com"),
+                utils::domain_hash("com")
             ]),
         );
 
@@ -139,7 +139,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .as_slice(),
-            tokenize(&["subdomain.example.com", "example.com", "com",], &[]).as_slice()
+            ["subdomain.example.com", "example.com", "com"].map(utils::domain_hash)
         );
         let tokens = simple_example.get_tokens();
         assert_eq!(
@@ -169,8 +169,8 @@ mod tests {
         assert_eq!(
             parsed.source_hostname_hashes,
             Some(vec![
-                utils::fast_hash("example.com"),
-                utils::fast_hash("com")
+                utils::domain_hash("example.com"),
+                utils::domain_hash("com")
             ]),
         );
         // assert_eq!(parsed.source_hostname, "example.com");

@@ -24,6 +24,41 @@ pub fn to_short_hash(hash: Hash) -> ShortHash {
     hash as ShortHash
 }
 
+/// Hash of a hostname, domain, or entity that a rule is restricted to.
+///
+/// Unlike [`fast_hash`], this is collision resistant: rules for one site are selected by
+/// comparing these hashes alone, so a crafted colliding hostname must not be feasible to find.
+pub type DomainHash = u128;
+
+/// The first 128 bits of the SHA-256 digest of `input`.
+#[inline]
+pub fn domain_hash(input: &str) -> DomainHash {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(input.as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    DomainHash::from_be_bytes(bytes)
+}
+
+/// Truncates a [`DomainHash`] to a [`Hash`] for use as a bucket key. Matching must then still be
+/// confirmed against the full [`DomainHash`].
+#[inline]
+pub(crate) fn domain_hash_to_token(hash: DomainHash) -> Hash {
+    hash as Hash
+}
+
+/// The `[high, low]` 64-bit halves of a [`DomainHash`], as stored in the flatbuffer. Sorting by
+/// this pair is equivalent to sorting by the full hash.
+#[inline]
+pub(crate) fn domain_hash_to_pair(hash: DomainHash) -> [u64; 2] {
+    [(hash >> 64) as u64, hash as u64]
+}
+
+#[inline]
+pub(crate) fn domain_hash_from_pair(pair: [u64; 2]) -> DomainHash {
+    ((pair[0] as DomainHash) << 64) | pair[1] as DomainHash
+}
+
 /// Characters that form a token. `%` is a separator so percent-encoded paths
 /// like `%2Faymt%2Faa%2F%3F` yield interior tokens (`2faymt`, `2faa`) instead of
 /// one last-token that `skip_last_token` would drop into the fallback bucket.

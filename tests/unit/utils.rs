@@ -11,6 +11,17 @@ mod tests {
         assert_eq!(fast_hash(&"hello world"[1..5]), fast_hash("ello"));
     }
 
+    #[test]
+    fn domain_hash_is_truncated_sha256() {
+        // First 16 bytes of SHA-256("example.com")
+        assert_eq!(
+            domain_hash("example.com"),
+            0xa379a6f6eeafb9a55e378c118034e275
+        );
+        let h = domain_hash("example.com");
+        assert_eq!(domain_hash_from_pair(domain_hash_to_pair(h)), h);
+    }
+
     fn t(tokens: &[&str]) -> Vec<Hash> {
         tokens.iter().map(|t| fast_hash(t)).collect()
     }

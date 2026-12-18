@@ -190,8 +190,8 @@ mod optimization_tests_pattern_group {
             );
 
             let expected_domains = vec![
-                utils::fast_hash("example.com"),
-                utils::fast_hash("google.com"),
+                utils::domain_hash("example.com"),
+                utils::domain_hash("google.com"),
             ];
             assert!(filter.opt_domains.is_some());
             let filter_domains = filter.opt_domains.as_ref().unwrap();
@@ -471,8 +471,8 @@ mod optimization_tests_union_domain {
         );
 
         let expected_domains = vec![
-            utils::fast_hash("example.com"),
-            utils::fast_hash("google.com"),
+            utils::domain_hash("example.com"),
+            utils::domain_hash("google.com"),
         ];
         assert!(filter.opt_domains.is_some());
         let filter_domains = filter.opt_domains.as_ref().unwrap();

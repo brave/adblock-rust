@@ -6,19 +6,19 @@ use flatbuffers::WIPOffset;
 
 use crate::flatbuffers::containers::flat_serialize::FlatBuilder;
 use crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory;
-use crate::utils::Hash;
+use crate::utils::{DomainHash, domain_hash_to_pair};
 
 use super::flat::fb;
 
 #[derive(Default)]
 pub(crate) struct EngineFlatBuilder<'a> {
     fb_builder: flatbuffers::FlatBufferBuilder<'a>,
-    unique_domains_hashes: Vec<Hash>,
-    unique_domains_hashes_map: HashMap<Hash, u32>,
+    unique_domains_hashes: Vec<DomainHash>,
+    unique_domains_hashes_map: HashMap<DomainHash, u32>,
 }
 
 impl<'a> EngineFlatBuilder<'a> {
-    pub fn get_or_insert_unique_domain_hash(&mut self, h: &Hash) -> u32 {
+    pub fn get_or_insert_unique_domain_hash(&mut self, h: &DomainHash) -> u32 {
         if let Some(&index) = self.unique_domains_hashes_map.get(h) {
             return index;
         }
@@ -39,8 +39,12 @@ impl<'a> EngineFlatBuilder<'a> {
         >,
         debug: bool,
     ) -> VerifiedFlatbufferMemory {
-        let unique_domains_hashes =
-            Some(self.fb_builder.create_vector(&self.unique_domains_hashes));
+        let unique_domains_hashes: Vec<u64> = self
+            .unique_domains_hashes
+            .iter()
+            .flat_map(|h| domain_hash_to_pair(*h))
+            .collect();
+        let unique_domains_hashes = Some(self.fb_builder.create_vector(&unique_domains_hashes));
         let engine = fb::Engine::create(
             self.raw_builder(),
             &fb::EngineArgs {

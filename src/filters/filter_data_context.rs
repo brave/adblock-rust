@@ -1,5 +1,6 @@
 use crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory;
-use crate::utils::Hash;
+use crate::flatbuffers::unsafe_tools::fb_vector_to_domain_hash_pairs;
+use crate::utils::{DomainHash, domain_hash_from_pair};
 use std::collections::HashMap;
 
 #[cfg(feature = "single-thread")]
@@ -12,7 +13,7 @@ pub(crate) type FilterDataContextRef = std::sync::Arc<FilterDataContext>;
 // Supposed to be stored via FilterDataContextRef to avoid copying the data.
 pub(crate) struct FilterDataContext {
     pub(crate) memory: VerifiedFlatbufferMemory,
-    pub(crate) unique_domains_hashes_map: HashMap<Hash, u32>,
+    pub(crate) unique_domains_hashes_map: HashMap<DomainHash, u32>,
     pub(crate) debug: bool,
 }
 
@@ -21,9 +22,12 @@ impl FilterDataContext {
         // Reconstruct the unique_domains_hashes_map from the flatbuffer data
         let root = memory.root();
         let debug = root.debug();
-        let mut unique_domains_hashes_map: HashMap<crate::utils::Hash, u32> = HashMap::new();
-        for (index, hash) in root.unique_domains_hashes().iter().enumerate() {
-            unique_domains_hashes_map.insert(hash, index as u32);
+        let mut unique_domains_hashes_map: HashMap<DomainHash, u32> = HashMap::new();
+        for (index, pair) in fb_vector_to_domain_hash_pairs(root.unique_domains_hashes())
+            .iter()
+            .enumerate()
+        {
+            unique_domains_hashes_map.insert(domain_hash_from_pair(*pair), index as u32);
         }
         FilterDataContextRef::new(Self {
             memory,

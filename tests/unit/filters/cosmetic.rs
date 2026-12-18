@@ -5,10 +5,10 @@ mod parse_tests {
     /// An easily modified summary of a `CosmeticFilter` rule to be used in tests.
     #[derive(Debug, PartialEq)]
     struct CosmeticFilterBreakdown {
-        entities: Option<Vec<Hash>>,
-        hostnames: Option<Vec<Hash>>,
-        not_entities: Option<Vec<Hash>>,
-        not_hostnames: Option<Vec<Hash>>,
+        entities: Option<Vec<DomainHash>>,
+        hostnames: Option<Vec<DomainHash>>,
+        not_entities: Option<Vec<DomainHash>>,
+        not_hostnames: Option<Vec<DomainHash>>,
         selector: SelectorType,
         action: Option<CosmeticFilterAction>,
 
@@ -124,8 +124,11 @@ mod parse_tests {
     ///
     /// For convenience, the return value is wrapped in a `Some()` to be consumed by a
     /// `CosmeticFilterBreakdown`.
-    fn sort_hash_domains(domains: Vec<&str>) -> Option<Vec<Hash>> {
-        let mut hashes: Vec<_> = domains.iter().map(|d| crate::utils::fast_hash(d)).collect();
+    fn sort_hash_domains(domains: Vec<&str>) -> Option<Vec<DomainHash>> {
+        let mut hashes: Vec<_> = domains
+            .iter()
+            .map(|d| crate::utils::domain_hash(d))
+            .collect();
         hashes.sort();
         Some(hashes)
     }
@@ -643,7 +646,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".fixed.bottom-0.\[\@media\(max-width\:1350px\)\]\:hidden"#.to_string(),
                 ),
-                hostnames: Some(vec![2102614015710080174]),
+                hostnames: sort_hash_domains(vec!["temp-mail.io"]),
                 ..Default::default()
             },
         );
@@ -651,7 +654,7 @@ mod parse_tests {
             r#"pinloker.com,sekilastekno.com###main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"#main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#.to_string()),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_hash_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             }
         );
@@ -661,7 +664,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".separator > a[\@click="scroll"][target="_blank"]"#.to_string(),
                 ),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_hash_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             },
         );
@@ -672,7 +675,7 @@ mod parse_tests {
                 action: Some(CosmeticFilterAction::Style(
                     "display: flex !important;".to_string(),
                 )),
-                hostnames: Some(vec![12306889736704683473]),
+                hostnames: sort_hash_domains(vec!["senpai-stream.net"]),
                 ..Default::default()
             },
         );
@@ -680,7 +683,7 @@ mod parse_tests {
             r#"presearch.com##div[\:class*="AdClass"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[\:class*="AdClass"]"#.to_string()),
-                hostnames: Some(vec![15231640029204839219]),
+                hostnames: sort_hash_domains(vec!["presearch.com"]),
                 ..Default::default()
             },
         );
@@ -1003,40 +1006,40 @@ mod parse_tests {
 #[cfg(test)]
 mod util_tests {
     use super::super::*;
-    use crate::utils::fast_hash;
+    use crate::utils::domain_hash;
 
     #[test]
     fn label_hashing() {
         assert_eq!(
             get_hashes_from_labels("foo.bar.baz", 11, 11),
             vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
+                domain_hash("baz"),
+                domain_hash("bar.baz"),
+                domain_hash("foo.bar.baz")
             ]
         );
         assert_eq!(
             get_hashes_from_labels("foo.bar.baz.com", 15, 8),
             vec![
-                fast_hash("baz.com"),
-                fast_hash("bar.baz.com"),
-                fast_hash("foo.bar.baz.com")
+                domain_hash("baz.com"),
+                domain_hash("bar.baz.com"),
+                domain_hash("foo.bar.baz.com")
             ]
         );
         assert_eq!(
             get_hashes_from_labels("foo.bar.baz.com", 11, 11),
             vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
+                domain_hash("baz"),
+                domain_hash("bar.baz"),
+                domain_hash("foo.bar.baz")
             ]
         );
         assert_eq!(
             get_hashes_from_labels("foo.bar.baz.com", 11, 8),
             vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
+                domain_hash("baz"),
+                domain_hash("bar.baz"),
+                domain_hash("foo.bar.baz")
             ]
         );
     }
@@ -1067,7 +1070,11 @@ mod matching_tests {
     use crate::utils::bin_lookup;
 
     trait MatchByStr {
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool;
+        fn matches(
+            &self,
+            request_entities: &[DomainHash],
+            request_hostnames: &[DomainHash],
+        ) -> bool;
         fn matches_str(&self, hostname: &str, domain: &str) -> bool;
     }
 
@@ -1090,7 +1097,11 @@ mod matching_tests {
         ///
         /// See the `matches_str` test function for an example of how to convert hostnames and
         /// domains into the appropriate hash lists.
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool {
+        fn matches(
+            &self,
+            request_entities: &[DomainHash],
+            request_hostnames: &[DomainHash],
+        ) -> bool {
             let has_hostname_constraint = self.has_hostname_constraint();
             if !has_hostname_constraint {
                 return true;

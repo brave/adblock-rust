@@ -1,6 +1,6 @@
 [package]
 name = "adblock"
-version = "0.13.7"
+version = "0.14.0"
 authors = ["Anton Lazarev <alazarev@brave.com>", "Andrius Aucinas"]
 edition = "2024"
 
@@ -41,12 +41,12 @@ selectors = { version = "0.32", optional = true }
 precomputed-hash = { version = "0.1", optional = true }
 thiserror = "1.0"
 flatbuffers = { version = "25.12.19" }
+sha2 = { version = "0.10", default-features = false }
 
 [dev-dependencies]
 criterion = "=0.8.2"
 csv = "=1.3.0"
 mock_instant = { version = "=0.5.1" }
-sha2 = "=0.9.9"
 url = "^2.5"
 
 [lib]

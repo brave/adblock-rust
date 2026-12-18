@@ -109,6 +109,8 @@ table CosmeticFilters {
 
   /// Simple hostname-specific hide rules, e.g. `example.com##.ad`.
   /// Stored as a multi-map `hostname_hash` => `selector`.
+  /// Keys of `hostname_*_index` maps are 128-bit `DomainHash`es (utils.rs), stored as
+  /// consecutive `[high, low]` uint64 pairs, so the index has twice as many items as the values.
   /// Doesn't belong to HostnameSpecificRules for performance reasons.
   hostname_hide_index: [uint64] (required);
   hostname_hide_values: [string] (required);
@@ -144,6 +146,7 @@ table Engine {
   network_rules: [NetworkFilterList] (required);
 
   /// Contains hashes for opt_(not)_domains. See opt_domains for details.
+  /// Each is a 128-bit `DomainHash` (utils.rs) stored as a `[high, low]` uint64 pair.
   unique_domains_hashes: [uint64] (required);
 
   cosmetic_filters: CosmeticFilters (required);
