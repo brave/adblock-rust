@@ -31,6 +31,17 @@ pub fn fb_vector_to_slice<T>(vector: flatbuffers::Vector<'_, T>) -> &[T] {
     }
 }
 
+/// Views a flatbuffers `[uint64]` vector of `[high, low]` pairs as a slice of
+/// [`crate::utils::DomainHash`] halves (see [`crate::utils::domain_hash_to_pair`]).
+#[inline(always)]
+pub fn fb_vector_to_domain_hash_pairs(vector: flatbuffers::Vector<'_, u64>) -> &[[u64; 2]] {
+    let words = fb_vector_to_slice(vector);
+    assert!(words.len().is_multiple_of(2));
+    // SAFETY: `[u64; 2]` has the alignment of `u64` and no padding, and `words` holds a whole
+    // number of pairs.
+    unsafe { std::slice::from_raw_parts(words.as_ptr() as *const [u64; 2], words.len() / 2) }
+}
+
 // A safe wrapper around the flatbuffer data.
 // It could be constructed from raw data (includes the flatbuffer verification)
 // or from a builder that have just been used to construct the flatbuffer

@@ -8,16 +8,14 @@ use crate::cosmetic_filter_utils::{encode_script_with_permission, key_from_selec
 use crate::filters::cosmetic::{CosmeticFilter, CosmeticFilterMask, CosmeticFilterOperator};
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::flatbuffer_generated::fb;
-use crate::flatbuffers::containers::flat_map::FlatMapBuilder;
-use crate::flatbuffers::containers::flat_multimap::FlatMultiMapBuilder;
 use crate::flatbuffers::containers::hash_map::HashMapBuilder;
 use crate::flatbuffers::containers::hash_set::HashSetBuilder;
 
 use crate::flatbuffers::containers::flat_serialize::{
-    FlatBuilder, FlatSerialize, serialize_vec_opt,
+    FlatBuilder, FlatSerialize, WIPFlatVec, serialize_vec_opt,
 };
 
-use crate::utils::Hash;
+use crate::utils::{DomainHash, domain_hash_to_pair};
 
 use std::collections::{HashMap, HashSet};
 
@@ -70,10 +68,31 @@ pub(crate) struct CosmeticFilterCacheBuilder<'a> {
     complex_class_rules: HashMapBuilder<String, StringVector>,
     complex_id_rules: HashMapBuilder<String, StringVector>,
 
-    hostname_hide: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
-    hostname_inject_script: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
+    hostname_hide: Vec<(DomainHash, WIPOffset<&'a str>)>,
+    hostname_inject_script: Vec<(DomainHash, WIPOffset<&'a str>)>,
 
-    specific_rules: HashMap<Hash, HostnameRule<'a>>,
+    specific_rules: HashMap<DomainHash, HostnameRule<'a>>,
+}
+
+/// Serializes `entries` as a multi-map keyed by [`DomainHash`]. Keys are stored as consecutive
+/// `[high, low]` `uint64` pairs, sorted; entries with equal keys keep their insertion order.
+fn finish_domain_hash_map<'a, V: FlatSerialize<'a, EngineFlatBuilder<'a>>>(
+    mut entries: Vec<(DomainHash, V)>,
+    builder: &mut EngineFlatBuilder<'a>,
+) -> (
+    WIPOffset<flatbuffers::Vector<'a, u64>>,
+    WIPFlatVec<'a, V, EngineFlatBuilder<'a>>,
+) {
+    entries.sort_by_key(|(key, _)| *key);
+    let mut keys = Vec::with_capacity(entries.len() * 2);
+    let mut values = Vec::with_capacity(entries.len());
+    for (key, value) in entries {
+        keys.extend(domain_hash_to_pair(key));
+        values.push(FlatSerialize::serialize(value, builder));
+    }
+    let keys = builder.raw_builder().create_vector(&keys);
+    let values = builder.raw_builder().create_vector(&values);
+    (keys, values)
 }
 
 impl<'a> CosmeticFilterCacheBuilder<'a> {
@@ -174,7 +193,7 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
 
     fn store_hostname_filter(
         &mut self,
-        tokens: impl IntoIterator<Item = Hash>,
+        tokens: impl IntoIterator<Item = DomainHash>,
         kind: &SpecificFilterType,
         builder: &mut EngineFlatBuilder<'a>,
     ) {
@@ -186,7 +205,7 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
                 let mut cached_offset = None;
                 for token in tokens {
                     let s = cached_offset.get_or_insert_with(|| builder.create_string(s));
-                    self.hostname_hide.insert(token, *s);
+                    self.hostname_hide.push((token, *s));
                 }
             }
             InjectScript((s, permission)) => {
@@ -195,7 +214,7 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
                     let s = cached_offset.get_or_insert_with(|| {
                         builder.create_string(&encode_script_with_permission(s, permission))
                     });
-                    self.hostname_inject_script.insert(token, *s);
+                    self.hostname_inject_script.push((token, *s));
                 }
             }
             // Handle remaining types through HostnameRule
@@ -258,12 +277,14 @@ impl<'a> FlatSerialize<'a, EngineFlatBuilder<'a>> for CosmeticFilterCacheBuilder
         let complex_id_rules = HashMapBuilder::finish(value.complex_id_rules, builder);
 
         // Handle top-level hostname hide and inject_script for better deduplication
-        let hostname_hide = FlatMultiMapBuilder::finish(value.hostname_hide, builder);
-        let hostname_inject_script =
-            FlatMultiMapBuilder::finish(value.hostname_inject_script, builder);
+        let (hostname_hide_index, hostname_hide_values) =
+            finish_domain_hash_map(value.hostname_hide, builder);
+        let (hostname_inject_script_index, hostname_inject_script_values) =
+            finish_domain_hash_map(value.hostname_inject_script, builder);
 
         // Handle remaining rule types through HostnameSpecificRules
-        let hostname_specific_rules = FlatMapBuilder::finish(value.specific_rules, builder);
+        let (hostname_index, hostname_values) =
+            finish_domain_hash_map(value.specific_rules.into_iter().collect(), builder);
 
         let simple_class_rules = Some(FlatSerialize::serialize(value.simple_class_rules, builder));
         let simple_id_rules = Some(FlatSerialize::serialize(value.simple_id_rules, builder));
@@ -282,12 +303,12 @@ impl<'a> FlatSerialize<'a, EngineFlatBuilder<'a>> for CosmeticFilterCacheBuilder
                 complex_class_rules_values: Some(complex_class_rules.values),
                 complex_id_rules_index: Some(complex_id_rules.keys),
                 complex_id_rules_values: Some(complex_id_rules.values),
-                hostname_hide_index: Some(hostname_hide.keys),
-                hostname_hide_values: Some(hostname_hide.values),
-                hostname_inject_script_index: Some(hostname_inject_script.keys),
-                hostname_inject_script_values: Some(hostname_inject_script.values),
-                hostname_index: Some(hostname_specific_rules.keys),
-                hostname_values: Some(hostname_specific_rules.values),
+                hostname_hide_index: Some(hostname_hide_index),
+                hostname_hide_values: Some(hostname_hide_values),
+                hostname_inject_script_index: Some(hostname_inject_script_index),
+                hostname_inject_script_values: Some(hostname_inject_script_values),
+                hostname_index: Some(hostname_index),
+                hostname_values: Some(hostname_values),
             },
         )
     }

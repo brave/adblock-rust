@@ -101,8 +101,8 @@ pub struct Request {
     pub is_third_party: bool,
     pub url: String,
     pub hostname: String,
-    pub hostname_hashes: Option<Vec<utils::Hash>>,
-    pub source_hostname_hashes: Option<Vec<utils::Hash>>,
+    pub hostname_hashes: Option<Vec<utils::DomainHash>>,
+    pub source_hostname_hashes: Option<Vec<utils::DomainHash>>,
 
     pub(crate) url_lower_cased: String,
     pub(crate) request_tokens: Vec<utils::Hash>,
@@ -241,15 +241,15 @@ impl Request {
     }
 }
 
-fn hostname_hashes_from_labels(hostname: &str) -> Option<Vec<utils::Hash>> {
+fn hostname_hashes_from_labels(hostname: &str) -> Option<Vec<utils::DomainHash>> {
     if hostname.is_empty() {
         return None;
     }
     let mut hashes = Vec::with_capacity(4);
-    hashes.push(utils::fast_hash(hostname));
+    hashes.push(utils::domain_hash(hostname));
     for (i, c) in hostname.char_indices() {
         if c == '.' && i + 1 < hostname.len() {
-            hashes.push(utils::fast_hash(&hostname[i + 1..]));
+            hashes.push(utils::domain_hash(&hostname[i + 1..]));
         }
     }
     Some(hashes)

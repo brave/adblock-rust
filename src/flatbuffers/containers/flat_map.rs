@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
 
 use crate::flatbuffers::containers;
+#[cfg(test)]
 use containers::flat_serialize::{FlatBuilder, FlatMapBuilderOutput, FlatSerialize};
 use containers::sorted_index::SortedIndex;
 use flatbuffers::{Follow, Vector};
@@ -44,8 +45,10 @@ where
     }
 }
 
+#[cfg(test)]
 pub(crate) struct FlatMapBuilder;
 
+#[cfg(test)]
 impl FlatMapBuilder {
     pub fn finish<'a, I, V, B: FlatBuilder<'a>>(
         value: std::collections::HashMap<I, V>,

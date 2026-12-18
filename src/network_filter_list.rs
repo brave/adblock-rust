@@ -13,7 +13,7 @@ use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
 use crate::regex_manager::RegexManager;
 use crate::request::Request;
 use crate::sourcemap::FilterRuleDebugInfo;
-use crate::utils::{Hash, ShortHash, to_short_hash};
+use crate::utils::{DomainHash, Hash, ShortHash, domain_hash_to_token, to_short_hash};
 
 /// Holds relevant information from a single matching network filter rule as a result of querying a
 /// [NetworkFilterList] for a given request.
@@ -41,6 +41,15 @@ pub(crate) struct NetworkFilterList<'a> {
 
 type FlatNetworkFilterMap<'a> =
     FlatMultiMapView<'a, ShortHash, ForwardsUOffset<fb::NetworkFilter<'a>>, &'a [ShortHash]>;
+
+/// Bucket keys for a request's hostname labels. See [`domain_hash_to_token`].
+fn domain_tokens(hashes: Option<&[DomainHash]>) -> impl Iterator<Item = Hash> + '_ {
+    hashes
+        .unwrap_or_default()
+        .iter()
+        .copied()
+        .map(domain_hash_to_token)
+}
 
 impl NetworkFilterList<'_> {
     pub fn get_filter_map(&self) -> FlatNetworkFilterMap<'_> {
@@ -89,7 +98,7 @@ impl NetworkFilterList<'_> {
         let mut found = None;
         self.match_filters(
             &self.get_opt_domains_map(),
-            request.source_hostname_hashes.as_deref().unwrap_or(&[]),
+            domain_tokens(request.source_hostname_hashes.as_deref()),
             request,
             active_tags,
             regex_manager,
@@ -105,7 +114,7 @@ impl NetworkFilterList<'_> {
 
         self.match_filters(
             &self.get_opt_to_domains_map(),
-            request.hostname_hashes.as_deref().unwrap_or(&[]),
+            domain_tokens(request.hostname_hashes.as_deref()),
             request,
             active_tags,
             regex_manager,
@@ -122,7 +131,7 @@ impl NetworkFilterList<'_> {
         // Pattern / hostname / catch-all / fallback buckets. Check only for URL tokens.
         self.match_filters(
             &self.get_filter_map(),
-            &request.request_tokens,
+            request.request_tokens.iter().copied(),
             request,
             active_tags,
             regex_manager,
@@ -153,7 +162,7 @@ impl NetworkFilterList<'_> {
 
         self.match_filters(
             &self.get_opt_domains_map(),
-            request.source_hostname_hashes.as_deref().unwrap_or(&[]),
+            domain_tokens(request.source_hostname_hashes.as_deref()),
             request,
             active_tags,
             regex_manager,
@@ -165,7 +174,7 @@ impl NetworkFilterList<'_> {
 
         self.match_filters(
             &self.get_opt_to_domains_map(),
-            request.hostname_hashes.as_deref().unwrap_or(&[]),
+            domain_tokens(request.hostname_hashes.as_deref()),
             request,
             active_tags,
             regex_manager,
@@ -177,7 +186,7 @@ impl NetworkFilterList<'_> {
 
         self.match_filters(
             &self.get_filter_map(),
-            &request.request_tokens,
+            request.request_tokens.iter().copied(),
             request,
             active_tags,
             regex_manager,
@@ -195,14 +204,14 @@ impl NetworkFilterList<'_> {
     fn match_filters(
         &self,
         filter_map: &FlatNetworkFilterMap<'_>,
-        tokens: &[Hash],
+        tokens: impl IntoIterator<Item = Hash>,
         request: &Request,
         active_tags: &HashSet<String>,
         regex_manager: &mut RegexManager,
         mut on_match: impl FnMut(CheckResult) -> bool,
     ) -> bool {
         for token in tokens {
-            if let Some(iter) = filter_map.get(to_short_hash(*token)) {
+            if let Some(iter) = filter_map.get(to_short_hash(token)) {
                 for fb_filter in iter {
                     let filter = FlatNetworkFilter::new(&fb_filter, self.filter_data_context);
 

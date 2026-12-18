@@ -597,7 +597,7 @@ mod match_tests {
                 NetworkFilter::parse("foo$to=foo.com|net", true, Default::default()).unwrap();
             assert_eq!(
                 network_filter.opt_to_domains,
-                Some(vec![utils::fast_hash("foo.com")])
+                Some(vec![utils::domain_hash("foo.com")])
             );
             let request =
                 request::Request::new("https://foo.com/foo", "https://example.com", "", "")
