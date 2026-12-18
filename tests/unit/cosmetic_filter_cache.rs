@@ -104,6 +104,44 @@ mod cosmetic_cache_tests {
     }
 
     #[test]
+    fn hostname_hash_collision() {
+        use crate::resources::MimeType;
+
+        // Make the attacker's hostname hash collide with the victim's.
+        crate::utils::TEST_HASH_ALIASES.with_borrow_mut(|aliases| {
+            aliases.push(("evil.attacker.com".into(), "victim.com".into()))
+        });
+        assert_eq!(
+            crate::utils::fast_hash("evil.attacker.com"),
+            crate::utils::fast_hash("victim.com")
+        );
+
+        let cfcache = CosmeticFilterCache::from_rules(vec![
+            "evil.attacker.com##+js(nowebrtc.js)",
+            "evil.attacker.com##.ad",
+            "evil.attacker.com##.p:style(color: red)",
+            "evil.attacker.com#@#.victim-ad",
+            "victim.com##.victim-ad",
+        ]);
+        let resources = ResourceStorage::in_memory_from_resources([Resource::simple(
+            "nowebrtc.js",
+            MimeType::ApplicationJavascript,
+            "nowebrtc.js",
+        )]);
+
+        let out = cfcache.hostname_cosmetic_resources(&resources, "victim.com", false);
+        let mut expected = UrlSpecificResources::empty();
+        expected.hide_selectors.insert(".victim-ad".into());
+        assert_eq!(out, expected);
+
+        let out = cfcache.hostname_cosmetic_resources(&resources, "evil.attacker.com", false);
+        assert!(out.injected_script.contains("nowebrtc.js"));
+        assert!(out.hide_selectors.contains(".ad"));
+        assert_eq!(out.procedural_actions.len(), 1);
+        assert!(out.exceptions.contains(".victim-ad"));
+    }
+
+    #[test]
     fn exceptions2() {
         let cfcache = CosmeticFilterCache::from_rules(vec!["example.com,~sub.example.com##.item"]);
         let resources = ResourceStorage::default();

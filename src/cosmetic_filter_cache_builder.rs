@@ -8,8 +8,6 @@ use crate::cosmetic_filter_utils::{encode_script_with_permission, key_from_selec
 use crate::filters::cosmetic::{CosmeticFilter, CosmeticFilterMask, CosmeticFilterOperator};
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::flatbuffer_generated::fb;
-use crate::flatbuffers::containers::flat_map::FlatMapBuilder;
-use crate::flatbuffers::containers::flat_multimap::FlatMultiMapBuilder;
 use crate::flatbuffers::containers::hash_map::HashMapBuilder;
 use crate::flatbuffers::containers::hash_set::HashSetBuilder;
 
@@ -62,6 +60,44 @@ impl<'a> FlatSerialize<'a, EngineFlatBuilder<'a>> for HostnameRule<'a> {
 #[derive(Default, Clone)]
 struct StringVector(Vec<String>);
 
+/// Hash-keyed multimap that also stores the hostname each entry belongs to,
+/// so lookups can reject hash collisions.
+#[derive(Default)]
+struct NamedMultiMapBuilder<'a> {
+    entries: Vec<(Hash, WIPOffset<&'a str>, WIPOffset<&'a str>)>,
+}
+
+struct NamedMultiMapOutput<'a> {
+    keys: WIPOffset<flatbuffers::Vector<'a, Hash>>,
+    names: WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>,
+    values: WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>,
+}
+
+impl<'a> NamedMultiMapBuilder<'a> {
+    fn finish(mut self, builder: &mut EngineFlatBuilder<'a>) -> NamedMultiMapOutput<'a> {
+        // Stable sort keeps insertion order within a hash, as FlatMultiMapBuilder does.
+        self.entries.sort_by_key(|(hash, _, _)| *hash);
+        let keys: Vec<_> = self.entries.iter().map(|e| e.0).collect();
+        let names: Vec<_> = self.entries.iter().map(|e| e.1).collect();
+        let values: Vec<_> = self.entries.iter().map(|e| e.2).collect();
+        let raw = builder.raw_builder();
+        NamedMultiMapOutput {
+            keys: raw.create_vector(&keys),
+            names: raw.create_vector(&names),
+            values: raw.create_vector(&values),
+        }
+    }
+}
+
+/// Returns the name stored for `hash` in a rule's `location_names`. An empty
+/// name never matches a request label, so a missing entry fails closed.
+fn location_name(rule: &CosmeticFilter, hash: Hash) -> &str {
+    rule.location_names
+        .binary_search_by_key(&hash, |(h, _)| *h)
+        .map(|i| rule.location_names[i].1.as_str())
+        .unwrap_or("")
+}
+
 #[derive(Default)]
 pub(crate) struct CosmeticFilterCacheBuilder<'a> {
     simple_class_rules: HashSetBuilder<String>,
@@ -70,10 +106,13 @@ pub(crate) struct CosmeticFilterCacheBuilder<'a> {
     complex_class_rules: HashMapBuilder<String, StringVector>,
     complex_id_rules: HashMapBuilder<String, StringVector>,
 
-    hostname_hide: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
-    hostname_inject_script: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
+    hostname_hide: NamedMultiMapBuilder<'a>,
+    hostname_inject_script: NamedMultiMapBuilder<'a>,
 
-    specific_rules: HashMap<Hash, HostnameRule<'a>>,
+    specific_rules: HashMap<(Hash, String), HostnameRule<'a>>,
+
+    /// Deduplicates hostname strings across all of the maps above.
+    name_offsets: HashMap<String, WIPOffset<&'a str>>,
 }
 
 impl<'a> CosmeticFilterCacheBuilder<'a> {
@@ -133,6 +172,22 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
     fn store_hostname_rule(&mut self, rule: CosmeticFilter, builder: &mut EngineFlatBuilder<'a>) {
         use SpecificFilterType::*;
 
+        let with_names = |hashes: Option<Vec<Hash>>| -> Vec<(Hash, String)> {
+            hashes
+                .unwrap_or_default()
+                .into_iter()
+                .map(|h| (h, location_name(&rule, h).to_string()))
+                .collect()
+        };
+        let tokens_to_insert: Vec<_> = with_names(rule.hostnames.clone())
+            .into_iter()
+            .chain(with_names(rule.entities.clone()))
+            .collect();
+        let tokens_to_insert_negated: Vec<_> = with_names(rule.not_hostnames.clone())
+            .into_iter()
+            .chain(with_names(rule.not_entities.clone()))
+            .collect();
+
         let unhide = rule.mask.contains(CosmeticFilterMask::UNHIDE);
         let script_inject = rule.mask.contains(CosmeticFilterMask::SCRIPT_INJECT);
 
@@ -158,23 +213,15 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
 
         let kind = if unhide { kind.negated() } else { kind };
 
-        let tokens_to_insert = std::iter::empty()
-            .chain(rule.hostnames.unwrap_or_default())
-            .chain(rule.entities.unwrap_or_default());
-
         self.store_hostname_filter(tokens_to_insert, &kind, builder);
 
         let negated = kind.negated();
-        let tokens_to_insert_negated = std::iter::empty()
-            .chain(rule.not_hostnames.unwrap_or_default())
-            .chain(rule.not_entities.unwrap_or_default());
-
         self.store_hostname_filter(tokens_to_insert_negated, &negated, builder);
     }
 
     fn store_hostname_filter(
         &mut self,
-        tokens: impl IntoIterator<Item = Hash>,
+        tokens: Vec<(Hash, String)>,
         kind: &SpecificFilterType,
         builder: &mut EngineFlatBuilder<'a>,
     ) {
@@ -184,18 +231,20 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
             // Handle hide and inject_script at top level for better deduplication
             Hide(s) => {
                 let mut cached_offset = None;
-                for token in tokens {
-                    let s = cached_offset.get_or_insert_with(|| builder.create_string(s));
-                    self.hostname_hide.insert(token, *s);
+                for (hash, name) in tokens {
+                    let s = *cached_offset.get_or_insert_with(|| builder.create_string(s));
+                    let name = self.name_offset(&name, builder);
+                    self.hostname_hide.entries.push((hash, name, s));
                 }
             }
             InjectScript((s, permission)) => {
                 let mut cached_offset = None;
-                for token in tokens {
-                    let s = cached_offset.get_or_insert_with(|| {
+                for (hash, name) in tokens {
+                    let s = *cached_offset.get_or_insert_with(|| {
                         builder.create_string(&encode_script_with_permission(s, permission))
                     });
-                    self.hostname_inject_script.insert(token, *s);
+                    let name = self.name_offset(&name, builder);
+                    self.hostname_inject_script.entries.push((hash, name, s));
                 }
             }
             // Handle remaining types through HostnameRule
@@ -235,6 +284,21 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
     }
 }
 
+impl<'a> CosmeticFilterCacheBuilder<'a> {
+    fn name_offset(
+        &mut self,
+        name: &str,
+        builder: &mut EngineFlatBuilder<'a>,
+    ) -> WIPOffset<&'a str> {
+        if let Some(offset) = self.name_offsets.get(name) {
+            return *offset;
+        }
+        let offset = builder.create_string(name);
+        self.name_offsets.insert(name.to_string(), offset);
+        offset
+    }
+}
+
 impl<'a, B: FlatBuilder<'a>> FlatSerialize<'a, B> for StringVector {
     type Output = WIPOffset<fb::StringVector<'a>>;
 
@@ -251,19 +315,34 @@ impl<'a> FlatSerialize<'a, EngineFlatBuilder<'a>> for CosmeticFilterCacheBuilder
     type Output = WIPOffset<fb::CosmeticFilters<'a>>;
 
     fn serialize(
-        value: Self,
+        mut value: Self,
         builder: &mut EngineFlatBuilder<'a>,
     ) -> WIPOffset<fb::CosmeticFilters<'a>> {
+        // Handle top-level hostname hide and inject_script for better deduplication
+        let hostname_hide = std::mem::take(&mut value.hostname_hide).finish(builder);
+        let hostname_inject_script =
+            std::mem::take(&mut value.hostname_inject_script).finish(builder);
+
+        // Handle remaining rule types through HostnameSpecificRules.
+        // Colliding hostnames get separate entries under the same hash.
+        let mut specific_rules: Vec<_> = std::mem::take(&mut value.specific_rules)
+            .into_iter()
+            .collect();
+        specific_rules.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        let mut hostname_keys = Vec::with_capacity(specific_rules.len());
+        let mut hostname_names = Vec::with_capacity(specific_rules.len());
+        let mut hostname_values = Vec::with_capacity(specific_rules.len());
+        for ((hash, name), rule) in specific_rules {
+            hostname_keys.push(hash);
+            hostname_names.push(value.name_offset(&name, builder));
+            hostname_values.push(FlatSerialize::serialize(rule, builder));
+        }
+        let hostname_keys = builder.raw_builder().create_vector(&hostname_keys);
+        let hostname_names = builder.raw_builder().create_vector(&hostname_names);
+        let hostname_values = builder.raw_builder().create_vector(&hostname_values);
+
         let complex_class_rules = HashMapBuilder::finish(value.complex_class_rules, builder);
         let complex_id_rules = HashMapBuilder::finish(value.complex_id_rules, builder);
-
-        // Handle top-level hostname hide and inject_script for better deduplication
-        let hostname_hide = FlatMultiMapBuilder::finish(value.hostname_hide, builder);
-        let hostname_inject_script =
-            FlatMultiMapBuilder::finish(value.hostname_inject_script, builder);
-
-        // Handle remaining rule types through HostnameSpecificRules
-        let hostname_specific_rules = FlatMapBuilder::finish(value.specific_rules, builder);
 
         let simple_class_rules = Some(FlatSerialize::serialize(value.simple_class_rules, builder));
         let simple_id_rules = Some(FlatSerialize::serialize(value.simple_id_rules, builder));
@@ -286,8 +365,11 @@ impl<'a> FlatSerialize<'a, EngineFlatBuilder<'a>> for CosmeticFilterCacheBuilder
                 hostname_hide_values: Some(hostname_hide.values),
                 hostname_inject_script_index: Some(hostname_inject_script.keys),
                 hostname_inject_script_values: Some(hostname_inject_script.values),
-                hostname_index: Some(hostname_specific_rules.keys),
-                hostname_values: Some(hostname_specific_rules.values),
+                hostname_index: Some(hostname_keys),
+                hostname_values: Some(hostname_values),
+                hostname_hide_names: Some(hostname_hide.names),
+                hostname_inject_script_names: Some(hostname_inject_script.names),
+                hostname_names: Some(hostname_names),
             },
         )
     }
