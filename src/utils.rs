@@ -16,7 +16,28 @@ pub type ShortHash = u32;
 
 #[inline]
 pub fn fast_hash(input: &str) -> Hash {
+    #[cfg(test)]
+    if let Some(alias) = test_hash_alias(input) {
+        return hash(alias.as_bytes()) as Hash;
+    }
     hash(input.as_bytes()) as Hash
+}
+
+#[cfg(test)]
+thread_local! {
+    /// `(from, to)`: `fast_hash(from)` returns `fast_hash(to)`, to simulate collisions.
+    pub(crate) static TEST_HASH_ALIASES: std::cell::RefCell<Vec<(String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn test_hash_alias(input: &str) -> Option<String> {
+    TEST_HASH_ALIASES.with_borrow(|aliases| {
+        aliases
+            .iter()
+            .find(|(from, _)| from == input)
+            .map(|(_, to)| to.clone())
+    })
 }
 
 #[inline]

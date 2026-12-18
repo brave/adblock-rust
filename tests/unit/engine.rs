@@ -200,7 +200,7 @@ mod tests {
     fn deserialization_generate_simple() {
         let mut engine = Engine::new_with_list_text("ad-banner");
         let data = engine.serialize().to_vec();
-        const EXPECTED_HASH: u64 = 16174589584358908453;
+        const EXPECTED_HASH: u64 = 13240802625477267045;
         assert_eq!(
             hash_without_header(&data),
             EXPECTED_HASH,
@@ -215,7 +215,7 @@ mod tests {
         let mut engine = Engine::new_with_list_text("ad-banner$tag=abc");
         engine.use_tags(&["abc"]);
         let data = engine.serialize().to_vec();
-        const EXPECTED_HASH: u64 = 17947791698945847098;
+        const EXPECTED_HASH: u64 = 811317790189687141;
         assert_eq!(
             hash_without_header(&data),
             EXPECTED_HASH,
@@ -247,8 +247,8 @@ mod tests {
         #[cfg(feature = "debug-info")]
         {
             let debug_info = engine.get_debug_info();
-            let low_bound = 8_200_000;
-            let high_bound = 8_900_000;
+            let low_bound = 9_200_000;
+            let high_bound = 9_900_000;
             assert!(
                 debug_info.flatbuffer_size >= low_bound,
                 "Expected size >= {} bytes, got {}",
@@ -275,9 +275,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            16841354033224424797
+            11610424007897104330
         } else {
-            322673797054364264
+            3218035375372967324
         };
 
         assert_eq!(

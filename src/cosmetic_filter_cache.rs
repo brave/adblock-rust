@@ -13,8 +13,6 @@ use crate::cosmetic_filter_utils::decode_script_with_permission;
 use crate::filters::cosmetic::{CosmeticFilterAction, CosmeticFilterOperator};
 use crate::filters::filter_data_context::FilterDataContextRef;
 
-use crate::flatbuffers::containers::flat_map::FlatMapView;
-use crate::flatbuffers::containers::flat_multimap::FlatMultiMapView;
 use crate::flatbuffers::containers::hash_map::HashMapStringView;
 use crate::flatbuffers::containers::hash_set::HashSetView;
 use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
@@ -23,6 +21,8 @@ use crate::resources::{PermissionMask, ResourceStorage};
 use crate::utils::Hash;
 
 use std::collections::{HashMap, HashSet};
+
+use flatbuffers::{Follow, ForwardsUOffset, Vector};
 
 use serde::{Deserialize, Serialize};
 
@@ -109,13 +109,35 @@ impl ProceduralOrActionFilter {
     }
 }
 
-fn hostname_domain_hashes(hostname: &str, domain: &str) -> (Vec<Hash>, Vec<Hash>) {
-    let request_entities =
-        crate::filters::cosmetic::get_entity_hashes_from_labels(hostname, domain);
-    let request_hostnames =
-        crate::filters::cosmetic::get_hostname_hashes_from_labels(hostname, domain);
+/// Returns `(hash, label)` for every entity and hostname segment of `hostname`
+/// that may match a hostname-constrained rule.
+fn hostname_domain_labels<'a>(hostname: &'a str, domain: &str) -> Vec<(Hash, &'a str)> {
+    crate::filters::cosmetic::get_entity_labels(hostname, domain)
+        .into_iter()
+        .chain(crate::filters::cosmetic::get_hostname_labels(
+            hostname, domain,
+        ))
+        .map(|label| (crate::utils::fast_hash(label), label))
+        .collect()
+}
 
-    (request_entities, request_hostnames)
+/// Yields values whose key is `hash` and whose stored name equals `name`.
+/// Names are only compared for entries with a matching hash.
+fn named_get<'a, V: Follow<'a> + 'a>(
+    keys: &'a [Hash],
+    names: Vector<'a, ForwardsUOffset<&'a str>>,
+    values: Vector<'a, V>,
+    hash: Hash,
+    name: &str,
+) -> impl Iterator<Item = V::Inner> {
+    let start = keys.partition_point(|k| *k < hash);
+    keys[start..]
+        .iter()
+        .take_while(move |k| **k == hash)
+        .enumerate()
+        .map(move |(i, _)| start + i)
+        .filter(move |&i| names.get(i) == name)
+        .map(move |i| values.get(i))
 }
 
 impl CosmeticFilterCache {
@@ -241,7 +263,7 @@ impl CosmeticFilterCache {
             &hostname[start..end]
         };
 
-        let (request_entities, request_hostnames) = hostname_domain_hashes(hostname, domain_str);
+        let labels = hostname_domain_labels(hostname, domain_str);
 
         let mut specific_hide_selectors = HashSet::new();
         let mut procedural_actions = HashSet::new();
@@ -250,48 +272,48 @@ impl CosmeticFilterCache {
 
         let mut except_all_scripts = false;
 
-        let hashes: Vec<&Hash> = request_entities
-            .iter()
-            .chain(request_hostnames.iter())
-            .collect();
-
         let cosmetic_filters = self.filter_data_context.memory.root().cosmetic_filters();
-        let hostname_rules_view = FlatMapView::new(
-            fb_vector_to_slice(cosmetic_filters.hostname_index()),
-            cosmetic_filters.hostname_values(),
-        );
-        let hostname_hide_view = FlatMultiMapView::new(
-            fb_vector_to_slice(cosmetic_filters.hostname_hide_index()),
-            cosmetic_filters.hostname_hide_values(),
-        );
-        let hostname_inject_script_view = FlatMultiMapView::new(
-            fb_vector_to_slice(cosmetic_filters.hostname_inject_script_index()),
-            cosmetic_filters.hostname_inject_script_values(),
-        );
+        let hostname_rules = |hash, name| {
+            named_get(
+                fb_vector_to_slice(cosmetic_filters.hostname_index()),
+                cosmetic_filters.hostname_names(),
+                cosmetic_filters.hostname_values(),
+                hash,
+                name,
+            )
+        };
 
-        for hash in hashes.iter() {
+        for &(hash, name) in labels.iter() {
             // Handle top-level hide selectors
-            if let Some(hide_iterator) = hostname_hide_view.get(**hash) {
-                for hide_selector in hide_iterator {
-                    if !exceptions.contains(hide_selector) {
-                        specific_hide_selectors.insert(hide_selector.to_owned());
-                    }
+            for hide_selector in named_get(
+                fb_vector_to_slice(cosmetic_filters.hostname_hide_index()),
+                cosmetic_filters.hostname_hide_names(),
+                cosmetic_filters.hostname_hide_values(),
+                hash,
+                name,
+            ) {
+                if !exceptions.contains(hide_selector) {
+                    specific_hide_selectors.insert(hide_selector.to_owned());
                 }
             }
 
             // Handle top-level inject scripts with encoded permissions
-            if let Some(script_iterator) = hostname_inject_script_view.get(**hash) {
-                for encoded_script in script_iterator {
-                    let (permission, script) = decode_script_with_permission(encoded_script);
-                    script_injections
-                        .entry(script)
-                        .and_modify(|entry| *entry |= permission)
-                        .or_insert(permission);
-                }
+            for encoded_script in named_get(
+                fb_vector_to_slice(cosmetic_filters.hostname_inject_script_index()),
+                cosmetic_filters.hostname_inject_script_names(),
+                cosmetic_filters.hostname_inject_script_values(),
+                hash,
+                name,
+            ) {
+                let (permission, script) = decode_script_with_permission(encoded_script);
+                script_injections
+                    .entry(script)
+                    .and_modify(|entry| *entry |= permission)
+                    .or_insert(permission);
             }
 
             // Handle remaining rule types from HostnameSpecificRules
-            if let Some(hostname_rules) = hostname_rules_view.get(**hash) {
+            for hostname_rules in hostname_rules(hash, name) {
                 // Process procedural actions
                 if let Some(procedural_actions_rules) = hostname_rules.procedural_action() {
                     for action in procedural_actions_rules.iter() {
@@ -302,8 +324,8 @@ impl CosmeticFilterCache {
         }
 
         // Process unhide/exception filters
-        for hash in hashes.iter() {
-            if let Some(hostname_rules) = hostname_rules_view.get(**hash) {
+        for &(hash, name) in labels.iter() {
+            for hostname_rules in hostname_rules(hash, name) {
                 // Process unhide selectors (special behavior: they also go in exceptions)
                 if let Some(unhide_rules) = hostname_rules.unhide() {
                     for selector in unhide_rules.iter() {
