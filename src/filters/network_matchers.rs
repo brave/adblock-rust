@@ -13,10 +13,127 @@ use crate::request;
 use crate::utils::{self, Hash};
 use std::collections::HashMap;
 
-fn get_url_after_hostname<'a>(url: &'a str, hostname: &str) -> &'a str {
-    let start =
-        memmem::find(url.as_bytes(), hostname.as_bytes()).unwrap_or(url.len() - hostname.len());
-    &url[start + hostname.len()..]
+fn get_url_after_hostname<'a>(
+    url: &'a str,
+    request_hostname: &str,
+    filter_hostname: &str,
+    wildcard_filter_hostname: bool,
+) -> &'a str {
+    if let Some(end) = url_offset_after_anchored_hostname(
+        url,
+        request_hostname,
+        filter_hostname,
+        wildcard_filter_hostname,
+    ) {
+        return &url[end..];
+    }
+    // The filter hostname is not in the URL. Fail the same way as before: an empty tail.
+    let start = memmem::find(url.as_bytes(), filter_hostname.as_bytes())
+        .unwrap_or(url.len() - filter_hostname.len());
+    &url[start + filter_hostname.len()..]
+}
+
+/// Byte index just after the anchored `filter_hostname` inside `url`.
+///
+/// The anchor is resolved against `request_hostname` (not the raw URL) so a hit
+/// inside an earlier label, such as `tracker.com` in `xtracker.com`, is skipped
+/// in favor of the label-boundaried occurrence.
+fn url_offset_after_anchored_hostname(
+    url: &str,
+    request_hostname: &str,
+    filter_hostname: &str,
+    wildcard_filter_hostname: bool,
+) -> Option<usize> {
+    if filter_hostname.is_empty() || request_hostname.is_empty() {
+        return None;
+    }
+    let rel = anchored_hostname_index(filter_hostname, request_hostname, wildcard_filter_hostname)?;
+    let host_at = memmem::find(url.as_bytes(), request_hostname.as_bytes())?;
+    let end = host_at + rel + filter_hostname.len();
+    if end <= url.len() { Some(end) } else { None }
+}
+
+/// Index of a label-boundaried occurrence of `filter_hostname` in `hostname`.
+///
+/// `memmem` returns the first hit, which may sit inside a longer label
+/// (`tracker.com` inside `xtracker.com`). Later hits are checked too. Without a
+/// wildcard, the rightmost hit is the one nearest the end of the host, which is
+/// where the rest of the pattern is applied. A wildcard consumes the middle, so
+/// the leftmost hit is kept.
+fn anchored_hostname_index(
+    filter_hostname: &str,
+    hostname: &str,
+    wildcard_filter_hostname: bool,
+) -> Option<usize> {
+    let filter_hostname_len = filter_hostname.len();
+    let hostname_len = hostname.len();
+    if filter_hostname_len == 0 || filter_hostname_len > hostname_len {
+        return None;
+    }
+    if filter_hostname_len == hostname_len {
+        return if filter_hostname == hostname {
+            Some(0)
+        } else {
+            None
+        };
+    }
+
+    let hostname_bytes = hostname.as_bytes();
+    let mut search_from = 0;
+    let mut found = None;
+    while search_from + filter_hostname_len <= hostname_len {
+        let Some(rel) = memmem::find(&hostname_bytes[search_from..], filter_hostname.as_bytes())
+        else {
+            break;
+        };
+        let match_index = search_from + rel;
+        if hostname_label_anchored(
+            filter_hostname,
+            hostname,
+            match_index,
+            wildcard_filter_hostname,
+        ) {
+            if wildcard_filter_hostname {
+                return Some(match_index);
+            }
+            found = Some(match_index);
+        }
+        search_from = match_index + 1;
+    }
+    found
+}
+
+fn hostname_label_anchored(
+    filter_hostname: &str,
+    hostname: &str,
+    match_index: usize,
+    wildcard_filter_hostname: bool,
+) -> bool {
+    let filter_hostname_len = filter_hostname.len();
+    let hostname_len = hostname.len();
+    if match_index == 0 {
+        // `filter_hostname` is a prefix of `hostname` and needs to match full a label.
+        //
+        // Examples (filter_hostname, hostname):
+        //   * (foo, foo.com)
+        //   * (sub.foo, sub.foo.com)
+        wildcard_filter_hostname
+            || filter_hostname.ends_with('.')
+            || hostname[filter_hostname_len..].starts_with('.')
+    } else if match_index == hostname_len - filter_hostname_len {
+        // `filter_hostname` is a suffix of `hostname`.
+        //
+        // Examples (filter_hostname, hostname):
+        //    * (foo.com, sub.foo.com)
+        //    * (com, foo.com)
+        filter_hostname.starts_with('.') || hostname[match_index - 1..].starts_with('.')
+    } else {
+        // `filter_hostname` is infix of `hostname` and needs match full labels
+        (wildcard_filter_hostname
+            || filter_hostname.ends_with('.')
+            || hostname[match_index + filter_hostname_len..].starts_with('.'))
+            && (filter_hostname.starts_with('.') || hostname[match_index - 1..].starts_with('.'))
+    }
 }
 
 /// Handle hostname anchored filters, given 'hostname' from ||hostname and
@@ -41,35 +158,8 @@ fn is_anchored_by_hostname(
     } else if filter_hostname_len == hostname_len {
         // If they have the same len(), they should be equal
         filter_hostname == hostname
-    } else if let Some(match_index) = memmem::find(hostname.as_bytes(), filter_hostname.as_bytes())
-    {
-        if match_index == 0 {
-            // `filter_hostname` is a prefix of `hostname` and needs to match full a label.
-            //
-            // Examples (filter_hostname, hostname):
-            //   * (foo, foo.com)
-            //   * (sub.foo, sub.foo.com)
-            wildcard_filter_hostname
-                || filter_hostname.ends_with('.')
-                || hostname[filter_hostname_len..].starts_with('.')
-        } else if match_index == hostname_len - filter_hostname_len {
-            // `filter_hostname` is a suffix of `hostname`.
-            //
-            // Examples (filter_hostname, hostname):
-            //    * (foo.com, sub.foo.com)
-            //    * (com, foo.com)
-            filter_hostname.starts_with('.') || hostname[match_index - 1..].starts_with('.')
-        } else {
-            // `filter_hostname` is infix of `hostname` and needs match full labels
-            (wildcard_filter_hostname
-                || filter_hostname.ends_with('.')
-                || hostname[match_index + filter_hostname_len..].starts_with('.'))
-                && (filter_hostname.starts_with('.')
-                    || hostname[match_index - 1..].starts_with('.'))
-        }
     } else {
-        // No match
-        false
+        anchored_hostname_index(filter_hostname, hostname, wildcard_filter_hostname).is_some()
     }
 }
 
@@ -180,21 +270,27 @@ where
     FiltersIter: Iterator<Item = &'a str> + ExactSizeIterator,
 {
     let request_url = request.get_url(mask.match_case());
+    let wildcard = mask.contains(NetworkFilterMask::IS_HOSTNAME_REGEX);
     hostname
         .as_ref()
         .map(|hostname| {
-            if is_anchored_by_hostname(
-                hostname,
-                &request.hostname,
-                mask.contains(NetworkFilterMask::IS_HOSTNAME_REGEX),
-            ) {
+            if is_anchored_by_hostname(hostname, &request.hostname, wildcard) {
+                let start_from = url_offset_after_anchored_hostname(
+                    request_url,
+                    &request.hostname,
+                    hostname,
+                    wildcard,
+                )
+                .unwrap_or_else(|| {
+                    memmem::find(request_url.as_bytes(), hostname.as_bytes()).unwrap_or_default()
+                        + hostname.len()
+                });
                 check_pattern_regex_filter_at(
                     mask,
                     filters,
                     key,
                     request,
-                    memmem::find(request_url.as_bytes(), hostname.as_bytes()).unwrap_or_default()
-                        + hostname.len(),
+                    start_from.min(request_url.len()),
                     regex_manager,
                 )
             } else {
@@ -272,7 +368,12 @@ where
                 if filters.len() == 0 {
                     return true;
                 }
-                let url_after_hostname = get_url_after_hostname(request_url, hostname);
+                let url_after_hostname = get_url_after_hostname(
+                    request_url,
+                    &request.hostname,
+                    hostname,
+                    mask.contains(NetworkFilterMask::IS_HOSTNAME_REGEX),
+                );
                 filters.any(|f| {
                     // Since it must follow immediatly after the hostname and be a suffix of
                     // the URL, we conclude that filter must be equal to the part of the
@@ -309,7 +410,12 @@ where
                     return true;
                 }
                 let request_url = request.get_url(mask.match_case());
-                let url_after_hostname = get_url_after_hostname(request_url, hostname);
+                let url_after_hostname = get_url_after_hostname(
+                    request_url,
+                    &request.hostname,
+                    hostname,
+                    mask.contains(NetworkFilterMask::IS_HOSTNAME_REGEX),
+                );
                 filters.any(|f| {
                     // Since this is not a regex, the filter pattern must follow the hostname
                     // with nothing in between. So we extract the part of the URL following
@@ -345,7 +451,12 @@ where
                     return true;
                 }
                 let request_url = request.get_url(mask.match_case());
-                let url_after_hostname = get_url_after_hostname(request_url, hostname);
+                let url_after_hostname = get_url_after_hostname(
+                    request_url,
+                    &request.hostname,
+                    hostname,
+                    mask.contains(NetworkFilterMask::IS_HOSTNAME_REGEX),
+                );
                 filters.any(|f| {
                     // Filter hostname does not necessarily have to be a full, proper hostname, part of it can be lumped together with the URL
                     url_after_hostname.contains(f)

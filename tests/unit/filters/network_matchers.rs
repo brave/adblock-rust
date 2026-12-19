@@ -101,6 +101,73 @@ mod match_tests {
         assert!(!is_anchored_by_hostname("bar", "abc.barx.com", false));
     }
 
+    #[test]
+    fn hostname_anchor_matches_later_label_boundary() {
+        // The first memmem hit can sit inside an earlier label (`xtracker`).
+        // A later occurrence on a label boundary still anchors (#776).
+        assert!(is_anchored_by_hostname(
+            "tracker.com",
+            "xtracker.com.tracker.com",
+            false
+        ));
+        assert!(is_anchored_by_hostname(
+            "tracker.com",
+            "tracker.com.tracker.com",
+            false
+        ));
+        assert!(!is_anchored_by_hostname(
+            "tracker.com",
+            "xtracker.com",
+            false
+        ));
+        assert!(!is_anchored_by_hostname(
+            "tracker.com",
+            "xtracker.com.evil.com",
+            false
+        ));
+
+        filter_match_url("||tracker.com^", "https://tracker.com/ad", true);
+        filter_match_url("||tracker.com^", "https://ads.tracker.com/ad", true);
+        filter_match_url(
+            "||tracker.com^",
+            "https://xtracker.com.tracker.com/ad",
+            true,
+        );
+        filter_match_url("||tracker.com^", "https://xtracker.com/ad", false);
+        filter_match_url("||tracker.com^", "https://tracker.com.evil.com/ad", false);
+        filter_match_url(
+            "||tracker.com^",
+            "https://xtracker.com.tracker.com.evil.com/ad",
+            false,
+        );
+        filter_match_url(
+            "||tracker.com/ad",
+            "https://xtracker.com.tracker.com/ad",
+            true,
+        );
+        filter_match_url(
+            "||tracker.com/ad",
+            "https://xtracker.com.tracker.com/other",
+            false,
+        );
+        // `^` is compiled as a regex separator and must be checked after the
+        // anchored host, not after the earlier hit inside `xtracker`.
+        filter_match_url(
+            "||tracker.com^ad",
+            "https://xtracker.com.tracker.com/ad",
+            true,
+        );
+        filter_match_url("||tracker.com^ad", "https://xtracker.com/ad", false);
+        // Match the host, not a second copy of the hostname in the path.
+        filter_match_url(
+            "||tracker.com/ad",
+            "https://tracker.com/tracker.com/ad",
+            false,
+        );
+        hosts_filter_match_url("tracker.com", "https://xtracker.com.tracker.com/ad", true);
+        hosts_filter_match_url("tracker.com", "https://xtracker.com/ad", false);
+    }
+
     fn filter_match_url(filter: &str, url: &str, matching: bool) {
         let network_filter = NetworkFilter::parse(filter, true, Default::default()).unwrap();
         let request = request::Request::new(url, "https://example.com", "other", "").unwrap();
@@ -1328,29 +1395,49 @@ mod match_tests {
         // but should fail gracefully if that is not the case.
         // Graceful failure here is returning an empty string for the rest of the URL
         assert_eq!(
-            get_url_after_hostname("https://www.google.com/ad", "google.com"),
+            get_url_after_hostname(
+                "https://www.google.com/ad",
+                "www.google.com",
+                "google.com",
+                false
+            ),
             "/ad"
         );
         assert_eq!(
             get_url_after_hostname(
                 "https://www.google.com/?aclksa=l&ai=DChcSEwioqMfq5",
-                "google.com"
+                "www.google.com",
+                "google.com",
+                false
             ),
             "/?aclksa=l&ai=DChcSEwioqMfq5"
         );
         assert_eq!(
             get_url_after_hostname(
                 "https://www.google.com/?aclksa=l&ai=DChcSEwioqMfq5",
-                "www.google.com"
+                "www.google.com",
+                "www.google.com",
+                false
             ),
             "/?aclksa=l&ai=DChcSEwioqMfq5"
         );
         assert_eq!(
             get_url_after_hostname(
                 "https://www.youtube.com/?aclksa=l&ai=DChcSEwioqMfq5",
-                "google.com"
+                "www.youtube.com",
+                "google.com",
+                false
             ),
             ""
+        );
+        assert_eq!(
+            get_url_after_hostname(
+                "https://xtracker.com.tracker.com/ad",
+                "xtracker.com.tracker.com",
+                "tracker.com",
+                false
+            ),
+            "/ad"
         );
     }
 }
