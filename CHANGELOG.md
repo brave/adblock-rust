@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.8] - 2026-12-18
+
+### Fixed
+- Cosmetic rules converted to content blocking syntax now match on subdomains like the original rules.
+
 ## [0.13.7] - 2026-12-10
 
 ### Fixed
