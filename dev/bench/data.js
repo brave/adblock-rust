@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796940147934,
+  "lastUpdate": 1797650986630,
   "repoUrl": "https://github.com/brave/adblock-rust",
   "entries": {
     "Rust Benchmark": [
@@ -15515,6 +15515,96 @@ window.BENCHMARK_DATA = {
             "name": "cosmetic-class-id-match/brave-list",
             "value": 3342060,
             "range": "± 897089",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "56709951@qq.com",
+            "name": "NginxL",
+            "username": "NginxL"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "053a468c590bf59728aaa4593dc68b584730fc87",
+          "message": "fix(content-blocking): match cosmetic rules on subdomains (#774)\n\n* fix(content-blocking): include subdomains for cosmetic rules\n\nPrefix converted cosmetic if-domain and unless-domain entries with the WebKit wildcard so domain-restricted hiding rules also apply on subdomains. Update existing expectations and add explicit hostname and exclusion regressions.\n\nRefs #765\n\nSigned-off-by: NginxL <8777777+NginxL@users.noreply.github.com>\nCo-authored-by: Anton Lazarev <22821309+antonok-edm@users.noreply.github.com>",
+          "timestamp": "2026-12-18T19:26:02-08:00",
+          "tree_id": "d0a97f29cc2fc27f38395f6fa8f3acdbe45bc035",
+          "url": "https://github.com/brave/adblock-rust/commit/053a468c590bf59728aaa4593dc68b584730fc87"
+        },
+        "date": 1797650985563,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "rule-match-browserlike/brave-list",
+            "value": 1945986442,
+            "range": "± 11572653",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rule-match-first-request/brave-list",
+            "value": 1248560,
+            "range": "± 24126",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "blocker_new/brave-list",
+            "value": 124002003,
+            "range": "± 374648",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "blocker_new/brave-list-deserialize",
+            "value": 1929425,
+            "range": "± 3881",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "memory-usage-final/brave-list-initial",
+            "value": 9676990,
+            "range": "± 0",
+            "unit": "B/iter"
+          },
+          {
+            "name": "memory-usage-final/brave-list-1000-requests",
+            "value": 3442476,
+            "range": "± 0",
+            "unit": "B/iter"
+          },
+          {
+            "name": "memory-usage-max/brave-list-initial/max",
+            "value": 32271049,
+            "range": "± 0",
+            "unit": "B/iter"
+          },
+          {
+            "name": "memory-usage-alloc-count/brave-list-initial/alloc-count",
+            "value": 292839,
+            "range": "± 0",
+            "unit": "allocs/iter"
+          },
+          {
+            "name": "memory-usage-alloc-count/brave-list-1000-requests/alloc-count",
+            "value": 89228,
+            "range": "± 0",
+            "unit": "allocs/iter"
+          },
+          {
+            "name": "url_cosmetic_resources/brave-list",
+            "value": 188774,
+            "range": "± 1167",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cosmetic-class-id-match/brave-list",
+            "value": 3370582,
+            "range": "± 907682",
             "unit": "ns/iter"
           }
         ]
