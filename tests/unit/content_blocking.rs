@@ -851,8 +851,6 @@ mod filterset_tests {
         assert_eq!(
             cb_rules[0].trigger.if_domain.as_ref().unwrap(),
             &[
-                "smskaraborg.se",
-                "xn--rnskldsviksgymnasium-29be.se",
                 "*smskaraborg.se",
                 "*xn--rnskldsviksgymnasium-29be.se",
                 "*mojligheternashusab.se"
