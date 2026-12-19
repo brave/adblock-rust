@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.9] - 2026-12-18
+
+### Fixed
+- Match infix hostname anchors that are not their first occurrence within a hostname.
+
 ## [0.13.8] - 2026-12-18
 
 ### Fixed
