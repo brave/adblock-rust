@@ -1391,15 +1391,18 @@ mod match_tests {
 
     #[test]
     fn check_get_url_after_hostname_handles_bad_input() {
-        // The function requires the hostname to necessarily be there in the URL,
-        // but should fail gracefully if that is not the case.
-        // Graceful failure here is returning an empty string for the rest of the URL
+        // The function requires an anchored occurrence of the filter hostname
+        // within the request hostname (`rel`), and the request hostname to
+        // necessarily be there in the URL, but should fail gracefully if that
+        // is not the case. Graceful failure here is returning an empty string
+        // for the rest of the URL.
+        let rel = anchored_hostname_index("google.com", "www.google.com", false).unwrap();
         assert_eq!(
             get_url_after_hostname(
                 "https://www.google.com/ad",
                 "www.google.com",
-                "google.com",
-                false
+                rel,
+                "google.com"
             ),
             "/ad"
         );
@@ -1407,35 +1410,36 @@ mod match_tests {
             get_url_after_hostname(
                 "https://www.google.com/?aclksa=l&ai=DChcSEwioqMfq5",
                 "www.google.com",
-                "google.com",
-                false
+                rel,
+                "google.com"
             ),
             "/?aclksa=l&ai=DChcSEwioqMfq5"
         );
+        let rel = anchored_hostname_index("www.google.com", "www.google.com", false).unwrap();
         assert_eq!(
             get_url_after_hostname(
                 "https://www.google.com/?aclksa=l&ai=DChcSEwioqMfq5",
                 "www.google.com",
-                "www.google.com",
-                false
+                rel,
+                "www.google.com"
             ),
             "/?aclksa=l&ai=DChcSEwioqMfq5"
         );
+        // No anchored occurrence of `google.com` in `www.youtube.com`.
+        assert!(anchored_hostname_index("google.com", "www.youtube.com", false).is_none());
+        // The request hostname not being found in the URL also yields an empty tail.
         assert_eq!(
-            get_url_after_hostname(
-                "https://www.youtube.com/?aclksa=l&ai=DChcSEwioqMfq5",
-                "www.youtube.com",
-                "google.com",
-                false
-            ),
+            get_url_after_hostname("https://www.youtube.com/ad", "youtube.org", 0, "google.com"),
             ""
         );
+        let rel =
+            anchored_hostname_index("tracker.com", "xtracker.com.tracker.com", false).unwrap();
         assert_eq!(
             get_url_after_hostname(
                 "https://xtracker.com.tracker.com/ad",
                 "xtracker.com.tracker.com",
-                "tracker.com",
-                false
+                rel,
+                "tracker.com"
             ),
             "/ad"
         );
