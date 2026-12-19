@@ -13,7 +13,7 @@ use crate::filters::replace::ReplaceRule;
 use crate::network_filter_list::NetworkFilterList;
 use crate::regex_manager::{RegexManager, RegexManagerDiscardPolicy};
 use crate::request::Request;
-use crate::resources::ResourceStorage;
+use crate::resources::{PermissionMask, ResourceStorage};
 use crate::sourcemap::FilterRuleDebugInfo;
 
 /// Describes how a particular network request should be handled.
@@ -459,7 +459,17 @@ impl Blocker {
     /// An exception without a value (`@@...$replace`) disables all replacements, and an exception
     /// with a value disables the rule with the identical value. This does not affect
     /// [`Blocker::check`].
-    pub fn get_replace_rules(&self, request: &Request) -> Option<Vec<ReplaceRule>> {
+    ///
+    /// A `$replace` filter can rewrite any response body it matches, so it only applies if the list
+    /// it was loaded from holds all the `required` permissions, like a scriptlet requiring
+    /// permissions can only be injected by such a list. See [`PermissionMask`]. Exceptions apply
+    /// regardless of the list, since they can only disable replacements. Note that an empty
+    /// `required` mask is satisfied by every list.
+    pub fn get_replace_rules(
+        &self,
+        request: &Request,
+        required: PermissionMask,
+    ) -> Option<Vec<ReplaceRule>> {
         if !request.is_supported {
             return None;
         }
@@ -473,6 +483,9 @@ impl Blocker {
         let mut disabled: HashSet<&str> = HashSet::new();
         let mut enabled: BTreeSet<&str> = BTreeSet::new();
         for result in &matches {
+            if !result.filter_mask.is_exception() && !required.is_injectable_by(result.permission) {
+                continue;
+            }
             let value = result.modifier_option.as_deref().filter(|v| !v.is_empty());
             match (result.filter_mask.is_exception(), value) {
                 (true, None) => return None,

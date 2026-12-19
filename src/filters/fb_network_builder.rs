@@ -162,6 +162,11 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
                 opt_not_to_domains,
                 hostname,
                 tag,
+                permission: if network_filter.is_replace() {
+                    network_filter.permission.to_bits()
+                } else {
+                    0
+                },
                 raw_line,
                 source_index: debug_data.source_index,
                 line_number: debug_data.line_number,

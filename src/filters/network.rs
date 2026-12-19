@@ -19,6 +19,7 @@ use crate::filters::abstract_network::{
 use crate::lists::ParseOptions;
 use crate::regex_manager::RegexManager;
 use crate::request;
+use crate::resources::PermissionMask;
 use crate::utils::{self, Hash, TokensBuffer};
 
 /// For now, only support `$removeparam` with simple alphanumeric/dash/underscore patterns.
@@ -432,6 +433,9 @@ pub struct NetworkFilter<'a> {
     /// Used for `$redirect`, `$redirect-rule`, `$csp`, and `$removeparam` - only one of which is
     /// supported per-rule.
     pub modifier_option: Option<&'a str>,
+    /// Permissions of the list the filter was loaded from. Only used to gate $replace filters,
+    /// like scriptlet permissions gate +js(...) injections.
+    pub permission: PermissionMask,
     pub hostname: Option<Cow<'a, str>>,
     pub(crate) tag: Option<&'a str>,
 
@@ -610,7 +614,7 @@ impl<'a> NetworkFilter<'a> {
     pub fn parse(
         line: &'a str,
         debug: bool,
-        _opts: ParseOptions,
+        opts: ParseOptions,
     ) -> Result<Self, NetworkFilterError> {
         let parsed = AbstractNetworkFilter::parse(line)?;
 
@@ -1027,6 +1031,7 @@ impl<'a> NetworkFilter<'a> {
                 None
             },
             modifier_option,
+            permission: opts.permissions,
             id: utils::fast_hash(line),
         })
     }
@@ -1079,6 +1084,7 @@ impl<'a> NetworkFilter<'a> {
             tag: None,
             raw_line: if debug { Some(Cow::Owned(rule)) } else { None },
             modifier_option: None,
+            permission: PermissionMask::default(),
             id,
         })
     }
