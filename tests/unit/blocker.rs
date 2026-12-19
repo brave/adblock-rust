@@ -1442,13 +1442,13 @@ mod legacy_rule_parsing_tests {
     // * not handling document/subdocument options;
     // * the optimizer that merges multiple rules into one;
     const EASY_LIST: ListCounts = ListCounts {
-        filters: 48804 - 708,
+        filters: 48805 - 709,
         cosmetic_filters: if cfg!(feature = "css-validation") {
             24767
         } else {
             24773
         },
-        exceptions: 708,
+        exceptions: 709,
         duplicates: 0,
     };
     // differences in counts explained by hashset size underreporting as detailed in the next two cases
