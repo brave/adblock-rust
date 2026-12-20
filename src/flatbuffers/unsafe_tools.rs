@@ -53,7 +53,9 @@ pub(crate) struct VerifiedFlatbufferMemory {
     start: usize,
 }
 
+/// Required for `Engine: UnwindSafe`.
 impl UnwindSafe for VerifiedFlatbufferMemory {}
+/// Required for `Engine: UnwindSafe`.
 impl RefUnwindSafe for VerifiedFlatbufferMemory {}
 
 impl VerifiedFlatbufferMemory {
