@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.10] - 2026-12-19
+
+### Fixed
+- Removed superfluous memory allocation in `Request::from_detailed_parameters`.
+
 ## [0.13.9] - 2026-12-18
 
 ### Fixed
