@@ -303,7 +303,7 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
 
     fn try_from(v: NetworkFilter) -> Result<Self, Self::Error> {
         static SPECIAL_CHARS: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r##"([.+?^${}()|\[\]\\])"##).unwrap());
+            LazyLock::new(|| Regex::new(r##"([.+?${}()|\[\]\\])"##).unwrap());
         static REPLACE_WILDCARDS: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r##"\*"##).unwrap());
         static TRAILING_SEPARATOR: LazyLock<Regex> =
@@ -353,6 +353,8 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                         SPECIAL_CHARS.replace_all(&without_trailing_separator, r##"\$1"##);
                     let with_fixed_wildcards =
                         REPLACE_WILDCARDS.replace_all(&escaped_special_chars, ".*");
+                    let with_fixed_separators =
+                        with_fixed_wildcards.replace('^', "[^a-zA-Z0-9_.%-]");
 
                     let mut url_filter = format!(
                         "^[^:]+:(//)?([^/]+\\.)?{}",
@@ -363,7 +365,7 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                         url_filter += ".*";
                     }
 
-                    url_filter += &with_fixed_wildcards;
+                    url_filter += &with_fixed_separators;
 
                     if v.mask.contains(NetworkFilterMask::IS_RIGHT_ANCHOR) {
                         url_filter += "$";
@@ -377,8 +379,10 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                         SPECIAL_CHARS.replace_all(&without_trailing_separator, r##"\$1"##);
                     let with_fixed_wildcards =
                         REPLACE_WILDCARDS.replace_all(&escaped_special_chars, ".*");
+                    let with_fixed_separators =
+                        with_fixed_wildcards.replace('^', "[^a-zA-Z0-9_.%-]");
                     let mut url_filter = if v.mask.contains(NetworkFilterMask::IS_LEFT_ANCHOR) {
-                        format!("^{with_fixed_wildcards}")
+                        format!("^{with_fixed_separators}")
                     } else {
                         let scheme_part = if v
                             .mask
@@ -395,7 +399,7 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                             unreachable!("Invalid scheme information");
                         };
 
-                        format!("{scheme_part}{with_fixed_wildcards}")
+                        format!("{scheme_part}{with_fixed_separators}")
                     };
 
                     if v.mask.contains(NetworkFilterMask::IS_RIGHT_ANCHOR) {

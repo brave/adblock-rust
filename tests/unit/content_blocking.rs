@@ -901,4 +901,33 @@ mod filterset_tests {
 
         Ok(())
     }
+
+    #[test]
+    fn mid_pattern_separator() -> Result<(), ()> {
+        let cases = [
+            (
+                "||example.com^*/ads/",
+                "^[^:]+:(//)?([^/]+\\.)?example\\.com[^a-zA-Z0-9_.%-].*/ads/",
+            ),
+            (
+                "@@||example.com^*/ads/$image",
+                "^[^:]+:(//)?([^/]+\\.)?example\\.com[^a-zA-Z0-9_.%-].*/ads/",
+            ),
+            ("/banner^ad", "/banner[^a-zA-Z0-9_.%-]ad"),
+            (
+                "||example.com^foo^bar^",
+                "^[^:]+:(//)?([^/]+\\.)?example\\.com[^a-zA-Z0-9_.%-]foo[^a-zA-Z0-9_.%-]bar",
+            ),
+        ];
+
+        for (rule, expected_url_filter) in cases {
+            let mut set = FilterSet::new(true);
+            set.add_filters([rule], Default::default());
+
+            let (cb_rules, _) = set.into_content_blocking()?;
+            assert_eq!(cb_rules[0].trigger.url_filter, expected_url_filter);
+        }
+
+        Ok(())
+    }
 }
