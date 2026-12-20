@@ -22,7 +22,7 @@ const ADBLOCK_RUST_DAT_MAGIC: [u8; 4] = [0xd1, 0xd9, 0x3a, 0xaf];
 
 /// The version of the data format.
 /// If the data format version is incremented, the data is considered as incompatible.
-const ADBLOCK_RUST_DAT_VERSION: u8 = 10;
+const ADBLOCK_RUST_DAT_VERSION: u8 = 11;
 
 /// Offset of the 8-byte seahash checksum within the serialized header.
 const HASH_OFFSET: usize = ADBLOCK_RUST_DAT_MAGIC.len() + 1 + 3;
@@ -63,6 +63,9 @@ pub enum DeserializationError {
     /// The serialized data payload was not a valid flatbuffer format.
     #[error("flatbuffer parsing error")]
     FlatBufferParsingError(flatbuffers::InvalidFlatbuffer),
+    /// Parallel vectors in the payload have different lengths.
+    #[error("inconsistent vector lengths")]
+    InconsistentLengths,
 }
 
 pub(crate) fn serialize_dat_file(data: &[u8]) -> Vec<u8> {

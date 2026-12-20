@@ -423,6 +423,20 @@ pub struct NetworkFilter<'a> {
     pub raw_line: Option<Cow<'a, str>>,
 
     pub id: Hash,
+
+    /// `(hash, name)` for each `opt_*domains` list. Used to verify hash matches
+    /// against the actual domain string.
+    #[serde(default)]
+    pub opt_domain_names: OptDomainNames,
+}
+
+/// `(hash, name)` pairs for the domains in a [`NetworkFilter`]'s `opt_*domains` lists, sorted.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OptDomainNames {
+    pub domains: Vec<(Hash, String)>,
+    pub not_domains: Vec<(Hash, String)>,
+    pub to_domains: Vec<(Hash, String)>,
+    pub not_to_domains: Vec<(Hash, String)>,
 }
 
 // TODO - restrict the API so that this is always true - i.e. lazy-calculate IDs from actual data,
@@ -485,25 +499,23 @@ fn hash_pipe_delimited_domains(
     domains: Vec<(bool, &str)>,
     opt_domains: &mut Option<Vec<Hash>>,
     opt_not_domains: &mut Option<Vec<Hash>>,
+    names: &mut Vec<(Hash, String)>,
+    not_names: &mut Vec<(Hash, String)>,
 ) {
-    let mut opt_domains_array: Vec<Hash> = vec![];
-    let mut opt_not_domains_array: Vec<Hash> = vec![];
+    let mut opt_domains_array: Vec<(Hash, &str)> = vec![];
+    let mut opt_not_domains_array: Vec<(Hash, &str)> = vec![];
 
     for (enabled, domain) in domains {
         let domain_hash = utils::fast_hash(domain);
         if !enabled {
-            opt_not_domains_array.push(domain_hash);
+            opt_not_domains_array.push((domain_hash, domain));
         } else {
-            opt_domains_array.push(domain_hash);
+            opt_domains_array.push((domain_hash, domain));
         }
     }
 
-    finish_hashed_domains(
-        opt_domains_array,
-        opt_not_domains_array,
-        opt_domains,
-        opt_not_domains,
-    );
+    finish_hashed_domains(opt_domains_array, opt_domains, names);
+    finish_hashed_domains(opt_not_domains_array, opt_not_domains, not_names);
 }
 
 /// Hashes `$to=` domains.
@@ -520,33 +532,31 @@ fn hash_pipe_delimited_to_domains(
     domains: Vec<(bool, &str)>,
     opt_domains: &mut Option<Vec<Hash>>,
     opt_not_domains: &mut Option<Vec<Hash>>,
+    names: &mut Vec<(Hash, String)>,
+    not_names: &mut Vec<(Hash, String)>,
 ) -> bool {
-    let mut specific: Vec<Hash> = vec![];
-    let mut broad: Vec<Hash> = vec![];
-    let mut opt_not_domains_array: Vec<Hash> = vec![];
+    let mut specific: Vec<(Hash, &str)> = vec![];
+    let mut broad: Vec<(Hash, &str)> = vec![];
+    let mut opt_not_domains_array: Vec<(Hash, &str)> = vec![];
 
     for (enabled, domain) in domains {
         if !enabled {
-            opt_not_domains_array.push(utils::fast_hash(domain));
+            opt_not_domains_array.push((utils::fast_hash(domain), domain));
             continue;
         }
         let domain_hash = utils::fast_hash(domain);
         if is_broad_to_domain(domain) {
-            broad.push(domain_hash);
+            broad.push((domain_hash, domain));
         } else {
-            specific.push(domain_hash);
+            specific.push((domain_hash, domain));
         }
     }
 
     let only_broad = specific.is_empty() && !broad.is_empty();
     let opt_domains_array = if specific.is_empty() { broad } else { specific };
 
-    finish_hashed_domains(
-        opt_domains_array,
-        opt_not_domains_array,
-        opt_domains,
-        opt_not_domains,
-    );
+    finish_hashed_domains(opt_domains_array, opt_domains, names);
+    finish_hashed_domains(opt_not_domains_array, opt_not_domains, not_names);
     only_broad
 }
 
@@ -555,23 +565,25 @@ fn is_broad_to_domain(domain: &str) -> bool {
 }
 
 fn finish_hashed_domains(
-    mut opt_domains_array: Vec<Hash>,
-    mut opt_not_domains_array: Vec<Hash>,
+    domains: Vec<(Hash, &str)>,
     opt_domains: &mut Option<Vec<Hash>>,
-    opt_not_domains: &mut Option<Vec<Hash>>,
+    names: &mut Vec<(Hash, String)>,
 ) {
-    if !opt_domains_array.is_empty() {
-        opt_domains_array.sort_unstable();
-        // Some rules have duplicate domain options - avoid including duplicates
-        opt_domains_array.dedup();
-        *opt_domains = Some(opt_domains_array);
+    if domains.is_empty() {
+        return;
     }
-    if !opt_not_domains_array.is_empty() {
-        opt_not_domains_array.sort_unstable();
-        // Some rules have duplicate domain options - avoid including duplicates
-        opt_not_domains_array.dedup();
-        *opt_not_domains = Some(opt_not_domains_array);
-    }
+    let mut hashes: Vec<Hash> = domains.iter().map(|(h, _)| *h).collect();
+    hashes.sort_unstable();
+    // Some rules have duplicate domain options - avoid including duplicates
+    hashes.dedup();
+    *opt_domains = Some(hashes);
+
+    *names = domains
+        .into_iter()
+        .map(|(h, d)| (h, d.to_string()))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
 }
 
 impl<'a> NetworkFilter<'a> {
@@ -602,6 +614,7 @@ impl<'a> NetworkFilter<'a> {
         let mut opt_not_domains: Option<Vec<Hash>> = None;
         let mut opt_to_domains: Option<Vec<Hash>> = None;
         let mut opt_not_to_domains: Option<Vec<Hash>> = None;
+        let mut opt_domain_names = OptDomainNames::default();
         let mut to_only_broad = false;
 
         let mut modifier_option: Option<&'a str> = None;
@@ -640,6 +653,8 @@ impl<'a> NetworkFilter<'a> {
                             domains,
                             &mut opt_domains,
                             &mut opt_not_domains,
+                            &mut opt_domain_names.domains,
+                            &mut opt_domain_names.not_domains,
                         );
                     }
                     NetworkFilterOption::To(domains) => {
@@ -647,6 +662,8 @@ impl<'a> NetworkFilter<'a> {
                             domains,
                             &mut opt_to_domains,
                             &mut opt_not_to_domains,
+                            &mut opt_domain_names.to_domains,
+                            &mut opt_domain_names.not_to_domains,
                         );
                     }
                     NetworkFilterOption::Badfilter => {
@@ -992,6 +1009,7 @@ impl<'a> NetworkFilter<'a> {
             },
             modifier_option,
             id: utils::fast_hash(line),
+            opt_domain_names,
         })
     }
 
@@ -1043,6 +1061,7 @@ impl<'a> NetworkFilter<'a> {
             raw_line: if debug { Some(Cow::Owned(rule)) } else { None },
             modifier_option: None,
             id,
+            opt_domain_names: Default::default(),
         })
     }
 

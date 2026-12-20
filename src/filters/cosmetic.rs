@@ -127,6 +127,13 @@ pub struct CosmeticFilter {
     pub selector: Vec<CosmeticFilterOperator>,
     pub action: Option<CosmeticFilterAction>,
     pub permission: PermissionMask,
+    /// `(hash, name)` for every location in `hostnames` and `entities`,
+    /// sorted. Used to verify hash matches against the actual string.
+    #[serde(default)]
+    pub location_names: Vec<(Hash, String)>,
+    /// Same as `location_names`, for `not_hostnames` and `not_entities`.
+    #[serde(default)]
+    pub not_location_names: Vec<(Hash, String)>,
 }
 
 /// Individual parts of a cosmetic filter's selector. Most rules have a CSS selector; some may also
@@ -167,6 +174,10 @@ struct CosmeticFilterLocations {
     hostnames: Option<Vec<Hash>>,
     /// Locations of the form `~hostname`
     not_hostnames: Option<Vec<Hash>>,
+    /// `(hash, name)` for `entities` and `hostnames`, sorted.
+    location_names: Vec<(Hash, String)>,
+    /// `(hash, name)` for `not_entities` and `not_hostnames`, sorted.
+    not_location_names: Vec<(Hash, String)>,
 }
 
 impl CosmeticFilter {
@@ -218,6 +229,8 @@ impl CosmeticFilter {
         let mut not_entities_vec = vec![];
         let mut hostnames_vec = vec![];
         let mut not_hostnames_vec = vec![];
+        let mut location_names = vec![];
+        let mut not_location_names = vec![];
 
         if line.starts_with('[') {
             return Err(CosmeticFilterError::LocationModifiersUnsupported);
@@ -225,19 +238,32 @@ impl CosmeticFilter {
 
         let mut any_unsupported = false;
         for (location_type, location) in Self::locations_before_sharp(line, sharp_index) {
-            let hash = if location.is_ascii() {
-                crate::utils::fast_hash(location)
+            let name = if location.is_ascii() {
+                location.to_string()
             } else {
                 match idna::domain_to_ascii(location) {
-                    Ok(x) if !x.is_empty() => crate::utils::fast_hash(&x),
+                    Ok(x) if !x.is_empty() => x,
                     _ => return Err(CosmeticFilterError::PunycodeError),
                 }
             };
+            let hash = crate::utils::fast_hash(&name);
             match location_type {
-                CosmeticFilterLocationType::NotEntity => not_entities_vec.push(hash),
-                CosmeticFilterLocationType::NotHostname => not_hostnames_vec.push(hash),
-                CosmeticFilterLocationType::Entity => entities_vec.push(hash),
-                CosmeticFilterLocationType::Hostname => hostnames_vec.push(hash),
+                CosmeticFilterLocationType::NotEntity => {
+                    not_entities_vec.push(hash);
+                    not_location_names.push((hash, name));
+                }
+                CosmeticFilterLocationType::NotHostname => {
+                    not_hostnames_vec.push(hash);
+                    not_location_names.push((hash, name));
+                }
+                CosmeticFilterLocationType::Entity => {
+                    entities_vec.push(hash);
+                    location_names.push((hash, name));
+                }
+                CosmeticFilterLocationType::Hostname => {
+                    hostnames_vec.push(hash);
+                    location_names.push((hash, name));
+                }
                 CosmeticFilterLocationType::Unsupported => {
                     any_unsupported = true;
                 }
@@ -268,12 +294,16 @@ impl CosmeticFilter {
         let hostnames = sorted_or_none(hostnames_vec);
         let not_entities = sorted_or_none(not_entities_vec);
         let not_hostnames = sorted_or_none(not_hostnames_vec);
+        location_names.sort();
+        not_location_names.sort();
 
         Ok(CosmeticFilterLocations {
             entities,
             not_entities,
             hostnames,
             not_hostnames,
+            location_names,
+            not_location_names,
         })
     }
 
@@ -468,6 +498,8 @@ impl CosmeticFilter {
                 not_entities,
                 hostnames,
                 not_hostnames,
+                location_names,
+                not_location_names,
             } = if sharp_index > 0 {
                 CosmeticFilter::parse_before_sharp(line, sharp_index)?
             } else {
@@ -528,6 +560,8 @@ impl CosmeticFilter {
                 selector,
                 action,
                 permission,
+                location_names,
+                not_location_names,
             };
 
             if !this.has_hostname_constraint() && this.plain_css_selector().is_none() {
@@ -600,36 +634,53 @@ fn get_hostname_without_public_suffix<'a>(
 /// specific.
 ///
 /// Check the `label_hashing` tests for examples.
+#[cfg(test)]
 fn get_hashes_from_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<Hash> {
-    let mut hashes = vec![];
+    hash_labels(get_labels(hostname, end, start_of_domain))
+}
+
+/// Same as `get_hashes_from_labels`, but returns the label strings.
+fn get_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<&str> {
+    let mut labels = vec![];
     if end == 0 {
-        return hashes;
+        return labels;
     }
     let mut dot_ptr = start_of_domain;
 
     while let Some(dot_index) = find_char_reverse(b'.', &hostname.as_bytes()[..dot_ptr]) {
         dot_ptr = dot_index;
-        hashes.push(crate::utils::fast_hash(&hostname[dot_ptr + 1..end]));
+        labels.push(&hostname[dot_ptr + 1..end]);
     }
 
-    hashes.push(crate::utils::fast_hash(&hostname[..end]));
+    labels.push(&hostname[..end]);
 
-    hashes
+    labels
+}
+
+#[cfg(test)]
+fn hash_labels(labels: Vec<&str>) -> Vec<Hash> {
+    labels.into_iter().map(crate::utils::fast_hash).collect()
 }
 
 /// Returns a `Vec` of the hashes of all segments of `hostname` that may match an
 /// entity-constrained rule.
+#[cfg(test)]
 pub(crate) fn get_entity_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
+    hash_labels(get_entity_labels(hostname, domain))
+}
+
+/// Returns all segments of `hostname` that may match an entity-constrained rule.
+pub(crate) fn get_entity_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
     if let Some((hostname_without_public_suffix, public_suffix)) =
         get_hostname_without_public_suffix(hostname, domain)
     {
-        let mut hashes = get_hashes_from_labels(
+        let mut labels = get_labels(
             hostname_without_public_suffix,
             hostname_without_public_suffix.len(),
             hostname_without_public_suffix.len(),
         );
-        hashes.push(crate::utils::fast_hash(public_suffix));
-        hashes
+        labels.push(public_suffix);
+        labels
     } else {
         vec![]
     }
@@ -637,8 +688,14 @@ pub(crate) fn get_entity_hashes_from_labels(hostname: &str, domain: &str) -> Vec
 
 /// Returns a `Vec` of the hashes of all segments of `hostname` that may match a
 /// hostname-constrained rule.
+#[cfg(test)]
 pub(crate) fn get_hostname_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
-    get_hashes_from_labels(hostname, hostname.len(), hostname.len() - domain.len())
+    hash_labels(get_hostname_labels(hostname, domain))
+}
+
+/// Returns all segments of `hostname` that may match a hostname-constrained rule.
+pub(crate) fn get_hostname_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
+    get_labels(hostname, hostname.len(), hostname.len() - domain.len())
 }
 
 #[cfg(not(feature = "css-validation"))]

@@ -421,8 +421,7 @@ impl Engine {
     pub fn deserialize(&mut self, serialized: &[u8]) -> Result<(), DeserializationError> {
         let payload = deserialize_dat_file(serialized)?;
         let memory = load_flatbuffer_memory(payload)?;
-        self.use_flatbuffer_memory(memory);
-        Ok(())
+        self.use_flatbuffer_memory(memory)
     }
 
     /// Like [`Engine::deserialize`], but takes ownership of `serialized` and uses the rule data in
@@ -449,11 +448,21 @@ impl Engine {
             VerifiedFlatbufferMemory::from_owned_bytes(serialized, HEADER_PREFIX_LENGTH)
                 .map_err(DeserializationError::FlatBufferParsingError)?
         };
-        self.use_flatbuffer_memory(memory);
-        Ok(())
+        self.use_flatbuffer_memory(memory)
     }
 
-    fn use_flatbuffer_memory(&mut self, memory: VerifiedFlatbufferMemory) {
+    fn use_flatbuffer_memory(
+        &mut self,
+        memory: VerifiedFlatbufferMemory,
+    ) -> Result<(), DeserializationError> {
+        // Lookups index these vectors in parallel, so a mismatch would panic.
+        let root = memory.root();
+        if !crate::cosmetic_filter_cache::hostname_maps_consistent(&root.cosmetic_filters())
+            || root.unique_domains_names().len() != root.unique_domains_hashes().len()
+        {
+            return Err(DeserializationError::InconsistentLengths);
+        }
+
         let context = FilterDataContext::new(memory);
         self.filter_data_context = context;
         self.blocker =
@@ -461,6 +470,7 @@ impl Engine {
         self.cosmetic_cache = CosmeticFilterCache::from_context(FilterDataContextRef::clone(
             &self.filter_data_context,
         ));
+        Ok(())
     }
 }
 

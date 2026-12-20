@@ -1584,6 +1584,9 @@ pub mod fb {
         pub const VT_HOSTNAME_INJECT_SCRIPT_VALUES: ::flatbuffers::VOffsetT = 24;
         pub const VT_HOSTNAME_INDEX: ::flatbuffers::VOffsetT = 26;
         pub const VT_HOSTNAME_VALUES: ::flatbuffers::VOffsetT = 28;
+        pub const VT_HOSTNAME_HIDE_NAMES: ::flatbuffers::VOffsetT = 30;
+        pub const VT_HOSTNAME_INJECT_SCRIPT_NAMES: ::flatbuffers::VOffsetT = 32;
+        pub const VT_HOSTNAME_NAMES: ::flatbuffers::VOffsetT = 34;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1600,6 +1603,15 @@ pub mod fb {
             args: &'args CosmeticFiltersArgs<'args>,
         ) -> ::flatbuffers::WIPOffset<CosmeticFilters<'bldr>> {
             let mut builder = CosmeticFiltersBuilder::new(_fbb);
+            if let Some(x) = args.hostname_names {
+                builder.add_hostname_names(x);
+            }
+            if let Some(x) = args.hostname_inject_script_names {
+                builder.add_hostname_inject_script_names(x);
+            }
+            if let Some(x) = args.hostname_hide_names {
+                builder.add_hostname_hide_names(x);
+            }
             if let Some(x) = args.hostname_values {
                 builder.add_hostname_values(x);
             }
@@ -1709,6 +1721,24 @@ pub mod fb {
                 let x = self.hostname_values();
                 x.iter().map(|t| t.unpack()).collect()
             };
+            let hostname_hide_names = {
+                let x = self.hostname_hide_names();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
+            let hostname_inject_script_names = {
+                let x = self.hostname_inject_script_names();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
+            let hostname_names = {
+                let x = self.hostname_names();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
             CosmeticFiltersT {
                 simple_class_rules,
                 simple_id_rules,
@@ -1723,6 +1753,9 @@ pub mod fb {
                 hostname_inject_script_values,
                 hostname_index,
                 hostname_values,
+                hostname_hide_names,
+                hostname_inject_script_names,
+                hostname_names,
             }
         }
 
@@ -1945,6 +1978,57 @@ pub mod fb {
                     .unwrap()
             }
         }
+
+        /// Hostname (or entity) strings, parallel to `hostname_hide_index`,
+        /// `hostname_inject_script_index` and `hostname_index`. Compared on hash
+        /// match so a colliding hostname can't pick up another site's rules.
+        #[inline]
+        pub fn hostname_hide_names(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_HIDE_NAMES, None)
+                    .unwrap()
+            }
+        }
+
+        #[inline]
+        pub fn hostname_inject_script_names(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_NAMES, None)
+                    .unwrap()
+            }
+        }
+
+        #[inline]
+        pub fn hostname_names(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_NAMES, None)
+                    .unwrap()
+            }
+        }
     }
 
     impl ::flatbuffers::Verifiable for CosmeticFilters<'_> {
@@ -2026,6 +2110,19 @@ pub mod fb {
                         ::flatbuffers::ForwardsUOffset<HostnameSpecificRules>,
                     >,
                 >>("hostname_values", Self::VT_HOSTNAME_VALUES, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_hide_names", Self::VT_HOSTNAME_HIDE_NAMES, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>(
+                    "hostname_inject_script_names",
+                    Self::VT_HOSTNAME_INJECT_SCRIPT_NAMES,
+                    true,
+                )?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_names", Self::VT_HOSTNAME_NAMES, true)?
                 .finish();
             Ok(())
         }
@@ -2088,6 +2185,21 @@ pub mod fb {
                 >,
             >,
         >,
+        pub hostname_hide_names: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
+        pub hostname_inject_script_names: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
+        pub hostname_names: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
     }
     impl<'a> Default for CosmeticFiltersArgs<'a> {
         #[inline]
@@ -2106,6 +2218,9 @@ pub mod fb {
                 hostname_inject_script_values: None, // required field
                 hostname_index: None,                // required field
                 hostname_values: None,               // required field
+                hostname_hide_names: None,           // required field
+                hostname_inject_script_names: None,  // required field
+                hostname_names: None,                // required field
             }
         }
     }
@@ -2269,6 +2384,45 @@ pub mod fb {
             );
         }
         #[inline]
+        pub fn add_hostname_hide_names(
+            &mut self,
+            hostname_hide_names: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                CosmeticFilters::VT_HOSTNAME_HIDE_NAMES,
+                hostname_hide_names,
+            );
+        }
+
+        #[inline]
+        pub fn add_hostname_inject_script_names(
+            &mut self,
+            hostname_inject_script_names: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_NAMES,
+                hostname_inject_script_names,
+            );
+        }
+
+        #[inline]
+        pub fn add_hostname_names(
+            &mut self,
+            hostname_names: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                CosmeticFilters::VT_HOSTNAME_NAMES,
+                hostname_names,
+            );
+        }
+
+        #[inline]
         pub fn new(
             _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
         ) -> CosmeticFiltersBuilder<'a, 'b, A> {
@@ -2337,6 +2491,18 @@ pub mod fb {
                 .required(o, CosmeticFilters::VT_HOSTNAME_INDEX, "hostname_index");
             self.fbb_
                 .required(o, CosmeticFilters::VT_HOSTNAME_VALUES, "hostname_values");
+            self.fbb_.required(
+                o,
+                CosmeticFilters::VT_HOSTNAME_HIDE_NAMES,
+                "hostname_hide_names",
+            );
+            self.fbb_.required(
+                o,
+                CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_NAMES,
+                "hostname_inject_script_names",
+            );
+            self.fbb_
+                .required(o, CosmeticFilters::VT_HOSTNAME_NAMES, "hostname_names");
             ::flatbuffers::WIPOffset::new(o.value())
         }
     }
@@ -2369,6 +2535,12 @@ pub mod fb {
             );
             ds.field("hostname_index", &self.hostname_index());
             ds.field("hostname_values", &self.hostname_values());
+            ds.field("hostname_hide_names", &self.hostname_hide_names());
+            ds.field(
+                "hostname_inject_script_names",
+                &self.hostname_inject_script_names(),
+            );
+            ds.field("hostname_names", &self.hostname_names());
             ds.finish()
         }
     }
@@ -2388,6 +2560,9 @@ pub mod fb {
         pub hostname_inject_script_values: alloc::vec::Vec<alloc::string::String>,
         pub hostname_index: alloc::vec::Vec<u64>,
         pub hostname_values: alloc::vec::Vec<HostnameSpecificRulesT>,
+        pub hostname_hide_names: alloc::vec::Vec<alloc::string::String>,
+        pub hostname_inject_script_names: alloc::vec::Vec<alloc::string::String>,
+        pub hostname_names: alloc::vec::Vec<alloc::string::String>,
     }
     impl Default for CosmeticFiltersT {
         fn default() -> Self {
@@ -2405,6 +2580,9 @@ pub mod fb {
                 hostname_inject_script_values: Default::default(),
                 hostname_index: Default::default(),
                 hostname_values: Default::default(),
+                hostname_hide_names: Default::default(),
+                hostname_inject_script_names: Default::default(),
+                hostname_names: Default::default(),
             }
         }
     }
@@ -2475,6 +2653,21 @@ pub mod fb {
                 let w: alloc::vec::Vec<_> = x.iter().map(|t| t.pack(_fbb)).collect();
                 _fbb.create_vector(&w)
             });
+            let hostname_hide_names = Some({
+                let x = &self.hostname_hide_names;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
+            let hostname_inject_script_names = Some({
+                let x = &self.hostname_inject_script_names;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
+            let hostname_names = Some({
+                let x = &self.hostname_names;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
             CosmeticFilters::create(
                 _fbb,
                 &CosmeticFiltersArgs {
@@ -2491,6 +2684,9 @@ pub mod fb {
                     hostname_inject_script_values,
                     hostname_index,
                     hostname_values,
+                    hostname_hide_names,
+                    hostname_inject_script_names,
+                    hostname_names,
                 },
             )
         }
@@ -2848,6 +3044,7 @@ pub mod fb {
         pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 8;
         pub const VT_DEBUG: ::flatbuffers::VOffsetT = 10;
         pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 12;
+        pub const VT_UNIQUE_DOMAINS_NAMES: ::flatbuffers::VOffsetT = 14;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2864,6 +3061,9 @@ pub mod fb {
             args: &'args EngineArgs<'args>,
         ) -> ::flatbuffers::WIPOffset<Engine<'bldr>> {
             let mut builder = EngineBuilder::new(_fbb);
+            if let Some(x) = args.unique_domains_names {
+                builder.add_unique_domains_names(x);
+            }
             if let Some(x) = args.source_info {
                 builder.add_source_info(x);
             }
@@ -2898,12 +3098,19 @@ pub mod fb {
                 let x = self.source_info();
                 x.iter().map(|t| t.unpack()).collect()
             };
+            let unique_domains_names = {
+                let x = self.unique_domains_names();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
             EngineT {
                 network_rules,
                 unique_domains_hashes,
                 cosmetic_filters,
                 debug,
                 source_info,
+                unique_domains_names,
             }
         }
 
@@ -2984,6 +3191,23 @@ pub mod fb {
                     .unwrap()
             }
         }
+        /// Domain names parallel to |unique_domains_hashes|. Compared on hash match
+        /// so a colliding hostname can't pick up another domain's rules.
+        #[inline]
+        pub fn unique_domains_names(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(Engine::VT_UNIQUE_DOMAINS_NAMES, None)
+                    .unwrap()
+            }
+        }
     }
 
     impl ::flatbuffers::Verifiable for Engine<'_> {
@@ -3010,6 +3234,9 @@ pub mod fb {
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<SourceInfo>>,
                 >>("source_info", Self::VT_SOURCE_INFO, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("unique_domains_names", Self::VT_UNIQUE_DOMAINS_NAMES, true)?
                 .finish();
             Ok(())
         }
@@ -3028,6 +3255,11 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceInfo<'a>>>,
             >,
         >,
+        pub unique_domains_names: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
     }
     impl<'a> Default for EngineArgs<'a> {
         #[inline]
@@ -3037,7 +3269,8 @@ pub mod fb {
                 unique_domains_hashes: None, // required field
                 cosmetic_filters: None,      // required field
                 debug: false,
-                source_info: None, // required field
+                source_info: None,          // required field
+                unique_domains_names: None, // required field
             }
         }
     }
@@ -3097,6 +3330,18 @@ pub mod fb {
             );
         }
         #[inline]
+        pub fn add_unique_domains_names(
+            &mut self,
+            unique_domains_names: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                Engine::VT_UNIQUE_DOMAINS_NAMES,
+                unique_domains_names,
+            );
+        }
+        #[inline]
         pub fn new(
             _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
         ) -> EngineBuilder<'a, 'b, A> {
@@ -3116,6 +3361,8 @@ pub mod fb {
             self.fbb_
                 .required(o, Engine::VT_COSMETIC_FILTERS, "cosmetic_filters");
             self.fbb_.required(o, Engine::VT_SOURCE_INFO, "source_info");
+            self.fbb_
+                .required(o, Engine::VT_UNIQUE_DOMAINS_NAMES, "unique_domains_names");
             ::flatbuffers::WIPOffset::new(o.value())
         }
     }
@@ -3128,6 +3375,7 @@ pub mod fb {
             ds.field("cosmetic_filters", &self.cosmetic_filters());
             ds.field("debug", &self.debug());
             ds.field("source_info", &self.source_info());
+            ds.field("unique_domains_names", &self.unique_domains_names());
             ds.finish()
         }
     }
@@ -3139,6 +3387,7 @@ pub mod fb {
         pub cosmetic_filters: alloc::boxed::Box<CosmeticFiltersT>,
         pub debug: bool,
         pub source_info: alloc::vec::Vec<SourceInfoT>,
+        pub unique_domains_names: alloc::vec::Vec<alloc::string::String>,
     }
     impl Default for EngineT {
         fn default() -> Self {
@@ -3148,6 +3397,7 @@ pub mod fb {
                 cosmetic_filters: Default::default(),
                 debug: false,
                 source_info: Default::default(),
+                unique_domains_names: Default::default(),
             }
         }
     }
@@ -3175,6 +3425,11 @@ pub mod fb {
                 let w: alloc::vec::Vec<_> = x.iter().map(|t| t.pack(_fbb)).collect();
                 _fbb.create_vector(&w)
             });
+            let unique_domains_names = Some({
+                let x = &self.unique_domains_names;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
             Engine::create(
                 _fbb,
                 &EngineArgs {
@@ -3183,6 +3438,7 @@ pub mod fb {
                     cosmetic_filters,
                     debug,
                     source_info,
+                    unique_domains_names,
                 },
             )
         }

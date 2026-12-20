@@ -11,7 +11,6 @@ use crate::filters::network::{NetworkFilterMask, NetworkFilterMaskHelper};
 use crate::regex_manager::RegexManager;
 use crate::request;
 use crate::utils::{self, Hash};
-use std::collections::HashMap;
 
 /// Index within `hostname` of the occurrence of `filter_hostname` that
 /// hostname-anchors a filter, i.e. one that starts at the beginning of
@@ -492,15 +491,13 @@ pub fn check_options(mask: NetworkFilterMask, request: &request::Request) -> boo
 pub fn check_included_domains_mapped(
     opt_domains: Option<&[u32]>,
     hostname_hashes: Option<&[Hash]>,
-    mapping: &HashMap<Hash, u32>,
+    domain_index: impl Fn(Hash) -> Option<u32>,
 ) -> bool {
     // Hostname must be among these domains to match
     if let Some(included_domains) = opt_domains.as_ref() {
         if let Some(hashes) = hostname_hashes {
             if hashes.iter().all(|h| {
-                mapping
-                    .get(h)
-                    .is_none_or(|index| !utils::bin_lookup(included_domains, *index))
+                domain_index(*h).is_none_or(|index| !utils::bin_lookup(included_domains, index))
             }) {
                 return false;
             }
@@ -516,14 +513,12 @@ pub fn check_included_domains_mapped(
 pub fn check_excluded_domains_mapped(
     opt_not_domains: Option<&[u32]>,
     hostname_hashes: Option<&[Hash]>,
-    mapping: &HashMap<Hash, u32>,
+    domain_index: impl Fn(Hash) -> Option<u32>,
 ) -> bool {
     if let Some(excluded_domains) = opt_not_domains.as_ref() {
         if let Some(hashes) = hostname_hashes {
             if hashes.iter().any(|h| {
-                mapping
-                    .get(h)
-                    .is_some_and(|index| utils::bin_lookup(excluded_domains, *index))
+                domain_index(*h).is_some_and(|index| utils::bin_lookup(excluded_domains, index))
             }) {
                 return false;
             }

@@ -462,7 +462,7 @@ mod match_tests {
     }
 
     fn check_options(filter: &NetworkFilter, request: &request::Request) -> bool {
-        let mut mapping = HashMap::new();
+        let mut mapping = std::collections::HashMap::new();
         let opt_domains = filter.opt_domains.clone().map(|domains| {
             domains
                 .iter()
@@ -487,12 +487,12 @@ mod match_tests {
             && super::super::check_included_domains_mapped(
                 opt_domains.as_deref(),
                 request.source_hostname_hashes.as_deref(),
-                &mapping,
+                |h| mapping.get(&h).copied(),
             )
             && super::super::check_excluded_domains_mapped(
                 opt_not_domains.as_deref(),
                 request.source_hostname_hashes.as_deref(),
-                &mapping,
+                |h| mapping.get(&h).copied(),
             )
     }
 

@@ -123,6 +123,13 @@ table CosmeticFilters {
   /// A map to store the other host-specific cosmetic rules.
   hostname_index: [uint64] (required);
   hostname_values: [HostnameSpecificRules] (required);
+
+  /// Hostname (or entity) strings, parallel to `hostname_hide_index`,
+  /// `hostname_inject_script_index` and `hostname_index`. Compared on hash
+  /// match so a colliding hostname can't pick up another site's rules.
+  hostname_hide_names: [string] (required);
+  hostname_inject_script_names: [string] (required);
+  hostname_names: [string] (required);
 }
 
 table SourceInfo {
@@ -149,6 +156,10 @@ table Engine {
   debug: bool;
 
   source_info: [SourceInfo] (required);
+
+  /// Domain names parallel to |unique_domains_hashes|. Compared on hash match
+  /// so a colliding hostname can't pick up another domain's rules.
+  unique_domains_names: [string] (required);
 }
 
 root_type Engine;

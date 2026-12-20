@@ -23,7 +23,7 @@ mod tests {
     fn deserialization_generate_simple() {
         let mut engine = Engine::new_with_list_text("ad-banner");
         let data = engine.serialize().to_vec();
-        const EXPECTED_HASH: u64 = 16174589584358908453;
+        const EXPECTED_HASH: u64 = 3638238786173245664;
         assert_eq!(
             hash_without_header(&data),
             EXPECTED_HASH,
@@ -55,8 +55,8 @@ mod tests {
         #[cfg(feature = "debug-info")]
         {
             let debug_info = engine.get_debug_info();
-            let low_bound = 8_200_000;
-            let high_bound = 8_900_000;
+            let low_bound = 9_200_000;
+            let high_bound = 10_500_000;
             assert!(
                 debug_info.flatbuffer_size >= low_bound,
                 "Expected size >= {} bytes, got {}",
@@ -83,9 +83,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            8940959060764589623
+            17955675460463071110
         } else {
-            6795460361656970916
+            3133064326563920533
         };
 
         assert_eq!(
@@ -191,6 +191,56 @@ mod tests {
             unsafe { Engine::default().deserialize_from_owner(TestBuffer::new(&garbage, true)) },
             Err(DeserializationError::FlatBufferParsingError(_))
         ));
+    }
+
+    /// Serializes `rules`, shrinks the string vector picked by `pick` by one and
+    /// checks both load paths reject the result. The flatbuffer stays valid, but
+    /// the vector no longer lines up with its parallel vectors.
+    fn assert_rejects_shrunk_vector(
+        rules: &str,
+        pick: for<'a> fn(
+            fb::Engine<'a>,
+        ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+    ) {
+        let data = Engine::new_with_list_text(rules).serialize();
+        let header = crate::data_format::HEADER_PREFIX_LENGTH;
+
+        let mut payload = data[header..].to_vec();
+        let memory =
+            crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory::from_raw(&payload).unwrap();
+        let names = pick(memory.root());
+        assert_eq!(names.len(), 1);
+        let len_offset = names.bytes().as_ptr() as usize - memory.data().as_ptr() as usize - 4;
+        drop(memory);
+        assert_eq!(payload[len_offset..len_offset + 4], 1u32.to_le_bytes());
+        payload[len_offset..len_offset + 4].copy_from_slice(&0u32.to_le_bytes());
+        let bad = crate::data_format::serialize_dat_file(&payload);
+
+        // Same-version (unverified) and verified paths, copied and in place, must reject it.
+        let mut other_version = bad.clone();
+        other_version[header - 1] ^= 1;
+        for dat in [&bad, &other_version] {
+            assert_eq!(
+                Engine::default().deserialize(dat),
+                Err(DeserializationError::InconsistentLengths)
+            );
+            assert_eq!(
+                unsafe { Engine::default().deserialize_from_owner(TestBuffer::new(dat, true)) },
+                Err(DeserializationError::InconsistentLengths)
+            );
+        }
+    }
+
+    #[test]
+    fn deserialize_rejects_inconsistent_hostname_maps() {
+        assert_rejects_shrunk_vector("a.com##.x", |root| {
+            root.cosmetic_filters().hostname_hide_names()
+        });
+    }
+
+    #[test]
+    fn deserialize_rejects_inconsistent_unique_domains() {
+        assert_rejects_shrunk_vector("/x.js$domain=a.com", |root| root.unique_domains_names());
     }
 
     #[test]
@@ -1008,6 +1058,68 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
 
     fn to_req(url: &str, source: &str, request_type: &str) -> Request {
         Request::new(url, source, request_type, "").unwrap()
+    }
+
+    /// A source or destination hostname whose hash collides with a `$domain=`/`$to=`
+    /// entry must not pick up that entry's rules.
+    #[test]
+    fn domain_option_hash_collision() {
+        crate::utils::TEST_HASH_ALIASES.with_borrow_mut(|aliases| {
+            aliases.push(("evil.attacker.com".into(), "spiegel.de".into()));
+            aliases.push(("a.com".into(), "b.com".into()));
+        });
+        assert_eq!(
+            crate::utils::fast_hash("evil.attacker.com"),
+            crate::utils::fast_hash("spiegel.de")
+        );
+
+        let engine = Engine::new_with_list_text(
+            [
+                "/blocked.js$domain=spiegel.de",
+                "/everywhere.js$domain=~spiegel.de",
+                "/to.js$to=spiegel.de",
+                "/both.js$domain=a.com|b.com",
+            ]
+            .join("\n"),
+        );
+        let blocked = |url: &str, source: &str| {
+            engine
+                .check_network_request(&to_req(url, source, "script"))
+                .should_block()
+        };
+
+        // `$domain=`
+        assert!(blocked(
+            "https://cdn.example/blocked.js",
+            "https://spiegel.de"
+        ));
+        assert!(!blocked(
+            "https://cdn.example/blocked.js",
+            "https://evil.attacker.com"
+        ));
+        // `$domain=~`
+        assert!(!blocked(
+            "https://cdn.example/everywhere.js",
+            "https://spiegel.de"
+        ));
+        assert!(blocked(
+            "https://cdn.example/everywhere.js",
+            "https://evil.attacker.com"
+        ));
+        // `$to=`
+        assert!(blocked("https://spiegel.de/to.js", "https://site.example"));
+        assert!(!blocked(
+            "https://evil.attacker.com/to.js",
+            "https://site.example"
+        ));
+        // Colliding domains in one rule both keep working.
+        assert!(blocked("https://cdn.example/both.js", "https://a.com"));
+        assert!(blocked("https://cdn.example/both.js", "https://b.com"));
+        // Parent domains still match.
+        assert!(blocked(
+            "https://cdn.example/blocked.js",
+            "https://www.spiegel.de"
+        ));
     }
 
     /// Exclude-only `$to=~` narrowed by `$from=`, taken from `data/brave/brave-main-list.txt`.

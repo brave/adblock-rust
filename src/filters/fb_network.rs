@@ -267,33 +267,36 @@ impl NetworkMatchable for FlatNetworkFilter<'_> {
         if !check_options(self.mask, request) {
             return false;
         }
+        let ctx = &self.filter_data_context;
+        let source_index = |h| ctx.domain_index(h, &request.source_hostname);
         if !check_included_domains_mapped(
             self.include_domains(),
             request.source_hostname_hashes.as_deref(),
-            &self.filter_data_context.unique_domains_hashes_map,
+            source_index,
         ) {
             return false;
         }
         if !check_excluded_domains_mapped(
             self.exclude_domains(),
             request.source_hostname_hashes.as_deref(),
-            &self.filter_data_context.unique_domains_hashes_map,
+            source_index,
         ) {
             return false;
         }
         // `$to=` is rare: avoid reading the optional flatbuffer fields unless the filter has it.
         if self.mask.contains(NetworkFilterMask::HAS_TO_OPTION) {
+            let dest_index = |h| ctx.domain_index(h, &request.hostname);
             if !check_included_domains_mapped(
                 self.include_to_domains(),
                 request.hostname_hashes.as_deref(),
-                &self.filter_data_context.unique_domains_hashes_map,
+                dest_index,
             ) {
                 return false;
             }
             if !check_excluded_domains_mapped(
                 self.exclude_to_domains(),
                 request.hostname_hashes.as_deref(),
-                &self.filter_data_context.unique_domains_hashes_map,
+                dest_index,
             ) {
                 return false;
             }
