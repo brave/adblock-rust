@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.11] - 2026-12-20
+
+### Added
+- `Engine::deserialize_from_owner`, an `unsafe` method for zero-copy DAT deserialization across multiple engines.
+
 ## [0.13.10] - 2026-12-19
 
 ### Fixed

@@ -1,6 +1,6 @@
 [package]
 name = "adblock"
-version = "0.13.10"
+version = "0.13.11"
 authors = ["Anton Lazarev <alazarev@brave.com>", "Andrius Aucinas"]
 edition = "2024"
 
