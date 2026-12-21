@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::resources::PermissionMask;
-use crate::utils::Hash;
 
 use css_validation::{is_valid_css_style, validate_css_selector};
 
@@ -596,49 +595,46 @@ fn get_hostname_without_public_suffix<'a>(
 }
 
 /// Given a hostname and the indices of an end position and the start of the domain, returns a
-/// `Vec` of hashes of all subdomains the hostname falls under, ordered from least to most
-/// specific.
+/// `Vec` of all subdomains the hostname falls under, ordered from least to most specific.
 ///
 /// Check the `label_hashing` tests for examples.
-fn get_hashes_from_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<Hash> {
-    let mut hashes = vec![];
+fn get_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<&str> {
+    let mut labels = vec![];
     if end == 0 {
-        return hashes;
+        return labels;
     }
     let mut dot_ptr = start_of_domain;
 
     while let Some(dot_index) = find_char_reverse(b'.', &hostname.as_bytes()[..dot_ptr]) {
         dot_ptr = dot_index;
-        hashes.push(crate::utils::fast_hash(&hostname[dot_ptr + 1..end]));
+        labels.push(&hostname[dot_ptr + 1..end]);
     }
 
-    hashes.push(crate::utils::fast_hash(&hostname[..end]));
+    labels.push(&hostname[..end]);
 
-    hashes
+    labels
 }
 
-/// Returns a `Vec` of the hashes of all segments of `hostname` that may match an
-/// entity-constrained rule.
-pub(crate) fn get_entity_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
+/// Returns a `Vec` of all segments of `hostname` that may match an entity-constrained rule.
+pub(crate) fn get_entity_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
     if let Some((hostname_without_public_suffix, public_suffix)) =
         get_hostname_without_public_suffix(hostname, domain)
     {
-        let mut hashes = get_hashes_from_labels(
+        let mut labels = get_labels(
             hostname_without_public_suffix,
             hostname_without_public_suffix.len(),
             hostname_without_public_suffix.len(),
         );
-        hashes.push(crate::utils::fast_hash(public_suffix));
-        hashes
+        labels.push(public_suffix);
+        labels
     } else {
         vec![]
     }
 }
 
-/// Returns a `Vec` of the hashes of all segments of `hostname` that may match a
-/// hostname-constrained rule.
-pub(crate) fn get_hostname_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
-    get_hashes_from_labels(hostname, hostname.len(), hostname.len() - domain.len())
+/// Returns a `Vec` of all segments of `hostname` that may match a hostname-constrained rule.
+pub(crate) fn get_hostname_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
+    get_labels(hostname, hostname.len(), hostname.len() - domain.len())
 }
 
 #[cfg(not(feature = "css-validation"))]

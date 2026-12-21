@@ -1003,41 +1003,24 @@ mod parse_tests {
 #[cfg(test)]
 mod util_tests {
     use super::super::*;
-    use crate::utils::fast_hash;
 
     #[test]
     fn label_hashing() {
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz", 11, 11),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz", 11, 11),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 15, 8),
-            vec![
-                fast_hash("baz.com"),
-                fast_hash("bar.baz.com"),
-                fast_hash("foo.bar.baz.com")
-            ]
+            get_labels("foo.bar.baz.com", 15, 8),
+            vec!["baz.com", "bar.baz.com", "foo.bar.baz.com"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 11, 11),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz.com", 11, 11),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 11, 8),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz.com", 11, 8),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
     }
 
@@ -1065,13 +1048,13 @@ mod util_tests {
 mod matching_tests {
     use super::super::*;
 
-    /// Whether any of the request hashes matches the hash of one of the filter's locations.
-    fn bin_lookup(locations: &[String], hash: Hash) -> bool {
-        locations.iter().any(|l| crate::utils::fast_hash(l) == hash)
+    /// Whether the request label is one of the filter's locations.
+    fn bin_lookup(locations: &[String], label: &str) -> bool {
+        locations.iter().any(|l| l == label)
     }
 
     trait MatchByStr {
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool;
+        fn matches(&self, request_entities: &[&str], request_hostnames: &[&str]) -> bool;
         fn matches_str(&self, hostname: &str, domain: &str) -> bool;
     }
 
@@ -1082,19 +1065,19 @@ mod matching_tests {
         fn matches_str(&self, hostname: &str, domain: &str) -> bool {
             debug_assert!(hostname.len() >= domain.len());
 
-            let request_entities = get_entity_hashes_from_labels(hostname, domain);
+            let request_entities = get_entity_labels(hostname, domain);
 
-            let request_hostnames = get_hostname_hashes_from_labels(hostname, domain);
+            let request_hostnames = get_hostname_labels(hostname, domain);
 
             self.matches(&request_entities[..], &request_hostnames[..])
         }
 
         /// Check whether this rule applies to content from the hostname and domain corresponding to
-        /// the provided hash lists.
+        /// the provided hostname and entity lists.
         ///
         /// See the `matches_str` test function for an example of how to convert hostnames and
-        /// domains into the appropriate hash lists.
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool {
+        /// domains into those lists.
+        fn matches(&self, request_entities: &[&str], request_hostnames: &[&str]) -> bool {
             let has_hostname_constraint = self.has_hostname_constraint();
             if !has_hostname_constraint {
                 return true;
@@ -1109,7 +1092,7 @@ mod matching_tests {
             if let Some(ref filter_not_hostnames) = self.not_hostnames
                 && request_hostnames
                     .iter()
-                    .any(|hash| bin_lookup(filter_not_hostnames, *hash))
+                    .any(|hostname| bin_lookup(filter_not_hostnames, hostname))
             {
                 return false;
             }
@@ -1117,7 +1100,7 @@ mod matching_tests {
             if let Some(ref filter_not_entities) = self.not_entities
                 && request_entities
                     .iter()
-                    .any(|hash| bin_lookup(filter_not_entities, *hash))
+                    .any(|entity| bin_lookup(filter_not_entities, entity))
             {
                 return false;
             }
@@ -1126,7 +1109,7 @@ mod matching_tests {
                 if let Some(ref filter_hostnames) = self.hostnames
                     && request_hostnames
                         .iter()
-                        .any(|hash| bin_lookup(filter_hostnames, *hash))
+                        .any(|hostname| bin_lookup(filter_hostnames, hostname))
                 {
                     return true;
                 }
@@ -1134,7 +1117,7 @@ mod matching_tests {
                 if let Some(ref filter_entities) = self.entities
                     && request_entities
                         .iter()
-                        .any(|hash| bin_lookup(filter_entities, *hash))
+                        .any(|entity| bin_lookup(filter_entities, entity))
                 {
                     return true;
                 }
