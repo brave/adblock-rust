@@ -12,7 +12,7 @@ use crate::utils::TokensBuffer;
 
 use crate::filters::network::NetworkFilterMaskHelper;
 use crate::flatbuffers::containers::flat_multimap::FlatMultiMapBuilder;
-use crate::flatbuffers::containers::flat_serialize::{FlatBuilder, FlatSerialize};
+use crate::flatbuffers::containers::flat_serialize::{FlatBuilder, FlatSerialize, WIPFlatVec};
 use crate::optimizer;
 use crate::utils::{Hash, ShortHash, to_short_hash};
 
@@ -64,6 +64,25 @@ pub(crate) struct NetworkRulesBuilder<'a, 'f> {
     bad_filter_ids: HashSet<Hash>,
 }
 
+/// Serializes an `opt_*domains` list as a sorted, deduplicated vector of unique-domain
+/// indices. Returns `None` for an empty list, mirroring the `Option<Vec<Hash>>` built by
+/// `finish_hashed_domains` when parsing the rule.
+fn serialize_domain_hashes<'a>(
+    domains: &[(Hash, String)],
+    builder: &mut EngineFlatBuilder<'a>,
+) -> Option<WIPFlatVec<'a, u32, EngineFlatBuilder<'a>>> {
+    if domains.is_empty() {
+        return None;
+    }
+    let mut o: Vec<u32> = domains
+        .iter()
+        .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
+        .collect();
+    o.sort_unstable();
+    o.dedup();
+    Some(FlatSerialize::serialize(o, builder))
+}
+
 impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
     for (NetworkFilter<'f>, NetworkFilterDebugData)
 {
@@ -73,53 +92,11 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         (network_filter, debug_data): (NetworkFilter<'f>, NetworkFilterDebugData),
         builder: &mut EngineFlatBuilder<'a>,
     ) -> WIPOffset<fb::NetworkFilter<'a>> {
-        let opt_domains = network_filter.opt_domains.as_ref().map(|_| {
-            let mut o: Vec<u32> = network_filter
-                .opt_domain_names
-                .domains
-                .iter()
-                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
-                .collect();
-            o.sort_unstable();
-            o.dedup();
-            FlatSerialize::serialize(o, builder)
-        });
-
-        let opt_not_domains = network_filter.opt_not_domains.as_ref().map(|_| {
-            let mut o: Vec<u32> = network_filter
-                .opt_domain_names
-                .not_domains
-                .iter()
-                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
-                .collect();
-            o.sort_unstable();
-            o.dedup();
-            FlatSerialize::serialize(o, builder)
-        });
-
-        let opt_to_domains = network_filter.opt_to_domains.as_ref().map(|_| {
-            let mut o: Vec<u32> = network_filter
-                .opt_domain_names
-                .to_domains
-                .iter()
-                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
-                .collect();
-            o.sort_unstable();
-            o.dedup();
-            FlatSerialize::serialize(o, builder)
-        });
-
-        let opt_not_to_domains = network_filter.opt_not_to_domains.as_ref().map(|_| {
-            let mut o: Vec<u32> = network_filter
-                .opt_domain_names
-                .not_to_domains
-                .iter()
-                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
-                .collect();
-            o.sort_unstable();
-            o.dedup();
-            FlatSerialize::serialize(o, builder)
-        });
+        let names = &network_filter.opt_domain_names;
+        let opt_domains = serialize_domain_hashes(&names.domains, builder);
+        let opt_not_domains = serialize_domain_hashes(&names.not_domains, builder);
+        let opt_to_domains = serialize_domain_hashes(&names.to_domains, builder);
+        let opt_not_to_domains = serialize_domain_hashes(&names.not_to_domains, builder);
 
         let modifier_option = network_filter
             .modifier_option
