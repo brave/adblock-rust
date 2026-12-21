@@ -5,10 +5,10 @@ mod parse_tests {
     /// An easily modified summary of a `CosmeticFilter` rule to be used in tests.
     #[derive(Debug, PartialEq)]
     struct CosmeticFilterBreakdown {
-        entities: Option<Vec<Hash>>,
-        hostnames: Option<Vec<Hash>>,
-        not_entities: Option<Vec<Hash>>,
-        not_hostnames: Option<Vec<Hash>>,
+        entities: Option<Vec<String>>,
+        hostnames: Option<Vec<String>>,
+        not_entities: Option<Vec<String>>,
+        not_hostnames: Option<Vec<String>>,
         selector: SelectorType,
         action: Option<CosmeticFilterAction>,
 
@@ -120,14 +120,14 @@ mod parse_tests {
         );
     }
 
-    /// Produces a sorted vec of the hashes of all the given domains.
+    /// Produces a sorted vec of all the given domains.
     ///
     /// For convenience, the return value is wrapped in a `Some()` to be consumed by a
     /// `CosmeticFilterBreakdown`.
-    fn sort_hash_domains(domains: Vec<&str>) -> Option<Vec<Hash>> {
-        let mut hashes: Vec<_> = domains.iter().map(|d| crate::utils::fast_hash(d)).collect();
-        hashes.sort();
-        Some(hashes)
+    fn sort_hash_domains(domains: Vec<&str>) -> Option<Vec<String>> {
+        let mut domains: Vec<_> = domains.iter().map(|d| d.to_string()).collect();
+        domains.sort();
+        Some(domains)
     }
 
     #[test]
@@ -643,7 +643,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".fixed.bottom-0.\[\@media\(max-width\:1350px\)\]\:hidden"#.to_string(),
                 ),
-                hostnames: Some(vec![2102614015710080174]),
+                hostnames: sort_hash_domains(vec!["temp-mail.io"]),
                 ..Default::default()
             },
         );
@@ -651,7 +651,7 @@ mod parse_tests {
             r#"pinloker.com,sekilastekno.com###main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"#main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#.to_string()),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_hash_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             }
         );
@@ -661,7 +661,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".separator > a[\@click="scroll"][target="_blank"]"#.to_string(),
                 ),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_hash_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             },
         );
@@ -672,7 +672,7 @@ mod parse_tests {
                 action: Some(CosmeticFilterAction::Style(
                     "display: flex !important;".to_string(),
                 )),
-                hostnames: Some(vec![12306889736704683473]),
+                hostnames: sort_hash_domains(vec!["senpai-stream.net"]),
                 ..Default::default()
             },
         );
@@ -680,7 +680,7 @@ mod parse_tests {
             r#"presearch.com##div[\:class*="AdClass"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[\:class*="AdClass"]"#.to_string()),
-                hostnames: Some(vec![15231640029204839219]),
+                hostnames: sort_hash_domains(vec!["presearch.com"]),
                 ..Default::default()
             },
         );
@@ -1064,7 +1064,11 @@ mod util_tests {
 #[cfg(test)]
 mod matching_tests {
     use super::super::*;
-    use crate::utils::bin_lookup;
+
+    /// Whether any of the request hashes matches the hash of one of the filter's locations.
+    fn bin_lookup(locations: &[String], hash: Hash) -> bool {
+        locations.iter().any(|l| crate::utils::fast_hash(l) == hash)
+    }
 
     trait MatchByStr {
         fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool;

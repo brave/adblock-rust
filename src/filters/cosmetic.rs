@@ -118,11 +118,11 @@ bitflags::bitflags! {
 /// Struct representing a parsed cosmetic filter rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CosmeticFilter {
-    pub entities: Option<Vec<Hash>>,
-    pub hostnames: Option<Vec<Hash>>,
+    pub entities: Option<Vec<String>>,
+    pub hostnames: Option<Vec<String>>,
     pub mask: CosmeticFilterMask,
-    pub not_entities: Option<Vec<Hash>>,
-    pub not_hostnames: Option<Vec<Hash>>,
+    pub not_entities: Option<Vec<String>>,
+    pub not_hostnames: Option<Vec<String>>,
     pub raw_line: Option<Box<String>>,
     pub selector: Vec<CosmeticFilterOperator>,
     pub action: Option<CosmeticFilterAction>,
@@ -155,18 +155,18 @@ pub(crate) enum CosmeticFilterLocationType {
     Unsupported,
 }
 
-/// Contains hashes of all of the comma separated location items that were populated before the
+/// Contains all of the comma separated location items that were populated before the
 /// hash separator in a cosmetic filter rule.
 #[derive(Default)]
 struct CosmeticFilterLocations {
     /// Locations of the form `entity.*`
-    entities: Option<Vec<Hash>>,
+    entities: Option<Vec<String>>,
     /// Locations of the form `~entity.*`
-    not_entities: Option<Vec<Hash>>,
+    not_entities: Option<Vec<String>>,
     /// Locations of the form `hostname`
-    hostnames: Option<Vec<Hash>>,
+    hostnames: Option<Vec<String>>,
     /// Locations of the form `~hostname`
-    not_hostnames: Option<Vec<Hash>>,
+    not_hostnames: Option<Vec<String>>,
 }
 
 impl CosmeticFilter {
@@ -204,7 +204,7 @@ impl CosmeticFilter {
 
     /// Parses the contents of a cosmetic filter rule up to the `##` or `#@#` separator.
     ///
-    /// On success, returns hashes of all the comma separated location items that were populated in
+    /// On success, returns all the comma separated location items that were populated in
     /// the rule.
     ///
     /// This should only be called if `sharp_index` is greater than 0, in which case all four are
@@ -226,10 +226,10 @@ impl CosmeticFilter {
         let mut any_unsupported = false;
         for (location_type, location) in Self::locations_before_sharp(line, sharp_index) {
             let hash = if location.is_ascii() {
-                crate::utils::fast_hash(location)
+                location.to_string()
             } else {
                 match idna::domain_to_ascii(location) {
-                    Ok(x) if !x.is_empty() => crate::utils::fast_hash(&x),
+                    Ok(x) if !x.is_empty() => x,
                     _ => return Err(CosmeticFilterError::PunycodeError),
                 }
             };
