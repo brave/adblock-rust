@@ -2876,6 +2876,7 @@ pub mod fb {
         pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 8;
         pub const VT_DEBUG: ::flatbuffers::VOffsetT = 10;
         pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 12;
+        pub const VT_UNIQUE_DOMAINS_NAMES: ::flatbuffers::VOffsetT = 14;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2892,6 +2893,9 @@ pub mod fb {
             args: &'args EngineArgs<'args>,
         ) -> ::flatbuffers::WIPOffset<Engine<'bldr>> {
             let mut builder = EngineBuilder::new(_fbb);
+            if let Some(x) = args.unique_domains_names {
+                builder.add_unique_domains_names(x);
+            }
             if let Some(x) = args.source_info {
                 builder.add_source_info(x);
             }
@@ -2926,12 +2930,19 @@ pub mod fb {
                 let x = self.source_info();
                 x.iter().map(|t| t.unpack()).collect()
             };
+            let unique_domains_names = {
+                let x = self.unique_domains_names();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
             EngineT {
                 network_rules,
                 unique_domains_hashes,
                 cosmetic_filters,
                 debug,
                 source_info,
+                unique_domains_names,
             }
         }
 
@@ -3012,6 +3023,23 @@ pub mod fb {
                     .unwrap()
             }
         }
+        /// Domain names parallel to |unique_domains_hashes|. Compared on hash match
+        /// so a colliding hostname can't pick up another domain's rules.
+        #[inline]
+        pub fn unique_domains_names(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(Engine::VT_UNIQUE_DOMAINS_NAMES, None)
+                    .unwrap()
+            }
+        }
     }
 
     impl ::flatbuffers::Verifiable for Engine<'_> {
@@ -3038,6 +3066,9 @@ pub mod fb {
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<SourceInfo>>,
                 >>("source_info", Self::VT_SOURCE_INFO, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("unique_domains_names", Self::VT_UNIQUE_DOMAINS_NAMES, true)?
                 .finish();
             Ok(())
         }
@@ -3056,6 +3087,11 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceInfo<'a>>>,
             >,
         >,
+        pub unique_domains_names: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
     }
     impl<'a> Default for EngineArgs<'a> {
         #[inline]
@@ -3065,7 +3101,8 @@ pub mod fb {
                 unique_domains_hashes: None, // required field
                 cosmetic_filters: None,      // required field
                 debug: false,
-                source_info: None, // required field
+                source_info: None,          // required field
+                unique_domains_names: None, // required field
             }
         }
     }
@@ -3125,6 +3162,18 @@ pub mod fb {
             );
         }
         #[inline]
+        pub fn add_unique_domains_names(
+            &mut self,
+            unique_domains_names: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                Engine::VT_UNIQUE_DOMAINS_NAMES,
+                unique_domains_names,
+            );
+        }
+        #[inline]
         pub fn new(
             _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
         ) -> EngineBuilder<'a, 'b, A> {
@@ -3144,6 +3193,8 @@ pub mod fb {
             self.fbb_
                 .required(o, Engine::VT_COSMETIC_FILTERS, "cosmetic_filters");
             self.fbb_.required(o, Engine::VT_SOURCE_INFO, "source_info");
+            self.fbb_
+                .required(o, Engine::VT_UNIQUE_DOMAINS_NAMES, "unique_domains_names");
             ::flatbuffers::WIPOffset::new(o.value())
         }
     }
@@ -3156,6 +3207,7 @@ pub mod fb {
             ds.field("cosmetic_filters", &self.cosmetic_filters());
             ds.field("debug", &self.debug());
             ds.field("source_info", &self.source_info());
+            ds.field("unique_domains_names", &self.unique_domains_names());
             ds.finish()
         }
     }
@@ -3167,6 +3219,7 @@ pub mod fb {
         pub cosmetic_filters: alloc::boxed::Box<CosmeticFiltersT>,
         pub debug: bool,
         pub source_info: alloc::vec::Vec<SourceInfoT>,
+        pub unique_domains_names: alloc::vec::Vec<alloc::string::String>,
     }
     impl Default for EngineT {
         fn default() -> Self {
@@ -3176,6 +3229,7 @@ pub mod fb {
                 cosmetic_filters: Default::default(),
                 debug: false,
                 source_info: Default::default(),
+                unique_domains_names: Default::default(),
             }
         }
     }
@@ -3203,6 +3257,11 @@ pub mod fb {
                 let w: alloc::vec::Vec<_> = x.iter().map(|t| t.pack(_fbb)).collect();
                 _fbb.create_vector(&w)
             });
+            let unique_domains_names = Some({
+                let x = &self.unique_domains_names;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
             Engine::create(
                 _fbb,
                 &EngineArgs {
@@ -3211,6 +3270,7 @@ pub mod fb {
                     cosmetic_filters,
                     debug,
                     source_info,
+                    unique_domains_names,
                 },
             )
         }

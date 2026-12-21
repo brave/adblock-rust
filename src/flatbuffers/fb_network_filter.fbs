@@ -150,6 +150,10 @@ table Engine {
   debug: bool;
 
   source_info: [SourceInfo] (required);
+
+  /// Domain names parallel to |unique_domains_hashes|. Compared on hash match
+  /// so a colliding hostname can't pick up another domain's rules.
+  unique_domains_names: [string] (required);
 }
 
 root_type Engine;

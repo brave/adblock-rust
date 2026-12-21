@@ -23,7 +23,7 @@ mod tests {
     fn deserialization_generate_simple() {
         let mut engine = Engine::new_with_list_text("ad-banner");
         let data = engine.serialize().to_vec();
-        const EXPECTED_HASH: u64 = 547011401237860339;
+        const EXPECTED_HASH: u64 = 14994316835622775171;
         assert_eq!(
             hash_without_header(&data),
             EXPECTED_HASH,
@@ -83,9 +83,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            18298845608265967630
+            11693074511739214640
         } else {
-            1877445746060764327
+            801276747231828778
         };
 
         assert_eq!(
@@ -1004,6 +1004,68 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
         )
         .unwrap();
         assert!(!engine.check_network_request(&other_source).should_block());
+    }
+
+    /// A source or destination hostname whose hash collides with a `$domain=`/`$to=`
+    /// entry must not pick up that entry's rules.
+    #[test]
+    fn domain_option_hash_collision() {
+        crate::utils::TEST_HASH_ALIASES.with_borrow_mut(|aliases| {
+            aliases.push(("evil.attacker.com".into(), "spiegel.de".into()));
+            aliases.push(("a.com".into(), "b.com".into()));
+        });
+        assert_eq!(
+            crate::utils::fast_hash("evil.attacker.com"),
+            crate::utils::fast_hash("spiegel.de")
+        );
+
+        let engine = Engine::new_with_list_text(
+            [
+                "/blocked.js$domain=spiegel.de",
+                "/everywhere.js$domain=~spiegel.de",
+                "/to.js$to=spiegel.de",
+                "/both.js$domain=a.com|b.com",
+            ]
+            .join("\n"),
+        );
+        let blocked = |url: &str, source: &str| {
+            engine
+                .check_network_request(&to_req(url, source, "script"))
+                .should_block()
+        };
+
+        // `$domain=`
+        assert!(blocked(
+            "https://cdn.example/blocked.js",
+            "https://spiegel.de"
+        ));
+        assert!(!blocked(
+            "https://cdn.example/blocked.js",
+            "https://evil.attacker.com"
+        ));
+        // `$domain=~`
+        assert!(!blocked(
+            "https://cdn.example/everywhere.js",
+            "https://spiegel.de"
+        ));
+        assert!(blocked(
+            "https://cdn.example/everywhere.js",
+            "https://evil.attacker.com"
+        ));
+        // `$to=`
+        assert!(blocked("https://spiegel.de/to.js", "https://site.example"));
+        assert!(!blocked(
+            "https://evil.attacker.com/to.js",
+            "https://site.example"
+        ));
+        // Colliding domains in one rule both keep working.
+        assert!(blocked("https://cdn.example/both.js", "https://a.com"));
+        assert!(blocked("https://cdn.example/both.js", "https://b.com"));
+        // Parent domains still match.
+        assert!(blocked(
+            "https://cdn.example/blocked.js",
+            "https://www.spiegel.de"
+        ));
     }
 
     fn to_req(url: &str, source: &str, request_type: &str) -> Request {

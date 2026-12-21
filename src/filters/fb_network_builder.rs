@@ -73,40 +73,48 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         (network_filter, debug_data): (NetworkFilter<'f>, NetworkFilterDebugData),
         builder: &mut EngineFlatBuilder<'a>,
     ) -> WIPOffset<fb::NetworkFilter<'a>> {
-        let opt_domains = network_filter.opt_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+        let opt_domains = network_filter.opt_domains.as_ref().map(|_| {
+            let mut o: Vec<u32> = network_filter
+                .opt_domain_names
+                .domains
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
                 .collect();
             o.sort_unstable();
             o.dedup();
             FlatSerialize::serialize(o, builder)
         });
 
-        let opt_not_domains = network_filter.opt_not_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+        let opt_not_domains = network_filter.opt_not_domains.as_ref().map(|_| {
+            let mut o: Vec<u32> = network_filter
+                .opt_domain_names
+                .not_domains
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
                 .collect();
             o.sort_unstable();
             o.dedup();
             FlatSerialize::serialize(o, builder)
         });
 
-        let opt_to_domains = network_filter.opt_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+        let opt_to_domains = network_filter.opt_to_domains.as_ref().map(|_| {
+            let mut o: Vec<u32> = network_filter
+                .opt_domain_names
+                .to_domains
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
                 .collect();
             o.sort_unstable();
             o.dedup();
             FlatSerialize::serialize(o, builder)
         });
 
-        let opt_not_to_domains = network_filter.opt_not_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+        let opt_not_to_domains = network_filter.opt_not_to_domains.as_ref().map(|_| {
+            let mut o: Vec<u32> = network_filter
+                .opt_domain_names
+                .not_to_domains
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|(h, name)| builder.get_or_insert_unique_domain(*h, name))
                 .collect();
             o.sort_unstable();
             o.dedup();

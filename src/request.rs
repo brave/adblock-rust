@@ -101,6 +101,7 @@ pub struct Request {
     pub hostname: String,
     pub(crate) hostname_hashes: Option<Vec<utils::Hash>>,
     pub(crate) source_hostname_hashes: Option<Vec<utils::Hash>>,
+    pub(crate) source_hostname: String,
 
     pub(crate) url_lower_cased: String,
     pub(crate) request_tokens: Vec<utils::Hash>,
@@ -165,6 +166,7 @@ impl Request {
             url_lower_cased,
             hostname_hashes,
             source_hostname_hashes,
+            source_hostname: source_hostname.to_owned(),
             is_third_party: third_party,
             is_http,
             is_https,
