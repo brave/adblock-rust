@@ -136,9 +136,8 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// These arrays contain sorted (ascending) indices in the |unique_domains_hashes|
-        /// instead of the hashes themselves. This approach saves memory, as there
-        /// typically aren’t many unique hashes
+        /// These arrays store domain IDs in ascending order to save space.
+        /// See |Engine.unique_domains_values|.
         #[inline]
         pub fn opt_domains(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
             // Safety:
@@ -2872,10 +2871,11 @@ pub mod fb {
 
     impl<'a> Engine<'a> {
         pub const VT_NETWORK_RULES: ::flatbuffers::VOffsetT = 4;
-        pub const VT_UNIQUE_DOMAINS_HASHES: ::flatbuffers::VOffsetT = 6;
-        pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 8;
-        pub const VT_DEBUG: ::flatbuffers::VOffsetT = 10;
-        pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 12;
+        pub const VT_UNIQUE_DOMAINS_INDEX: ::flatbuffers::VOffsetT = 6;
+        pub const VT_UNIQUE_DOMAINS_VALUES: ::flatbuffers::VOffsetT = 8;
+        pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 10;
+        pub const VT_DEBUG: ::flatbuffers::VOffsetT = 12;
+        pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 14;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2898,8 +2898,11 @@ pub mod fb {
             if let Some(x) = args.cosmetic_filters {
                 builder.add_cosmetic_filters(x);
             }
-            if let Some(x) = args.unique_domains_hashes {
-                builder.add_unique_domains_hashes(x);
+            if let Some(x) = args.unique_domains_values {
+                builder.add_unique_domains_values(x);
+            }
+            if let Some(x) = args.unique_domains_index {
+                builder.add_unique_domains_index(x);
             }
             if let Some(x) = args.network_rules {
                 builder.add_network_rules(x);
@@ -2913,8 +2916,14 @@ pub mod fb {
                 let x = self.network_rules();
                 x.iter().map(|t| t.unpack()).collect()
             };
-            let unique_domains_hashes = {
-                let x = self.unique_domains_hashes();
+            let unique_domains_index = {
+                let x = self.unique_domains_index();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
+            let unique_domains_values = {
+                let x = self.unique_domains_values();
                 x.into_iter().collect()
             };
             let cosmetic_filters = {
@@ -2928,7 +2937,8 @@ pub mod fb {
             };
             EngineT {
                 network_rules,
-                unique_domains_hashes,
+                unique_domains_index,
+                unique_domains_values,
                 cosmetic_filters,
                 debug,
                 source_info,
@@ -2957,16 +2967,31 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// Contains hashes for opt_(not)_domains. See opt_domains for details.
+        /// Domain names and their IDs are stored in a hash table.
         #[inline]
-        pub fn unique_domains_hashes(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn unique_domains_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        Engine::VT_UNIQUE_DOMAINS_HASHES,
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(Engine::VT_UNIQUE_DOMAINS_INDEX, None)
+                    .unwrap()
+            }
+        }
+        #[inline]
+        pub fn unique_domains_values(&self) -> ::flatbuffers::Vector<'a, u32> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(
+                        Engine::VT_UNIQUE_DOMAINS_VALUES,
                         None,
                     )
                     .unwrap()
@@ -3024,9 +3049,12 @@ pub mod fb {
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<NetworkFilterList>>,
                 >>("network_rules", Self::VT_NETWORK_RULES, true)?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "unique_domains_hashes",
-                    Self::VT_UNIQUE_DOMAINS_HASHES,
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("unique_domains_index", Self::VT_UNIQUE_DOMAINS_INDEX, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>(
+                    "unique_domains_values",
+                    Self::VT_UNIQUE_DOMAINS_VALUES,
                     true,
                 )?
                 .visit_field::<::flatbuffers::ForwardsUOffset<CosmeticFilters>>(
@@ -3048,7 +3076,12 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<NetworkFilterList<'a>>>,
             >,
         >,
-        pub unique_domains_hashes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub unique_domains_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
+        pub unique_domains_values: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
         pub cosmetic_filters: Option<::flatbuffers::WIPOffset<CosmeticFilters<'a>>>,
         pub debug: bool,
         pub source_info: Option<
@@ -3062,7 +3095,8 @@ pub mod fb {
         fn default() -> Self {
             EngineArgs {
                 network_rules: None,         // required field
-                unique_domains_hashes: None, // required field
+                unique_domains_index: None,  // required field
+                unique_domains_values: None, // required field
                 cosmetic_filters: None,      // required field
                 debug: false,
                 source_info: None, // required field
@@ -3088,13 +3122,25 @@ pub mod fb {
             );
         }
         #[inline]
-        pub fn add_unique_domains_hashes(
+        pub fn add_unique_domains_index(
             &mut self,
-            unique_domains_hashes: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            unique_domains_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
-                Engine::VT_UNIQUE_DOMAINS_HASHES,
-                unique_domains_hashes,
+                Engine::VT_UNIQUE_DOMAINS_INDEX,
+                unique_domains_index,
+            );
+        }
+        #[inline]
+        pub fn add_unique_domains_values(
+            &mut self,
+            unique_domains_values: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u32>>,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                Engine::VT_UNIQUE_DOMAINS_VALUES,
+                unique_domains_values,
             );
         }
         #[inline]
@@ -3140,7 +3186,9 @@ pub mod fb {
             self.fbb_
                 .required(o, Engine::VT_NETWORK_RULES, "network_rules");
             self.fbb_
-                .required(o, Engine::VT_UNIQUE_DOMAINS_HASHES, "unique_domains_hashes");
+                .required(o, Engine::VT_UNIQUE_DOMAINS_INDEX, "unique_domains_index");
+            self.fbb_
+                .required(o, Engine::VT_UNIQUE_DOMAINS_VALUES, "unique_domains_values");
             self.fbb_
                 .required(o, Engine::VT_COSMETIC_FILTERS, "cosmetic_filters");
             self.fbb_.required(o, Engine::VT_SOURCE_INFO, "source_info");
@@ -3152,7 +3200,8 @@ pub mod fb {
         fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             let mut ds = f.debug_struct("Engine");
             ds.field("network_rules", &self.network_rules());
-            ds.field("unique_domains_hashes", &self.unique_domains_hashes());
+            ds.field("unique_domains_index", &self.unique_domains_index());
+            ds.field("unique_domains_values", &self.unique_domains_values());
             ds.field("cosmetic_filters", &self.cosmetic_filters());
             ds.field("debug", &self.debug());
             ds.field("source_info", &self.source_info());
@@ -3163,7 +3212,8 @@ pub mod fb {
     #[derive(Debug, Clone, PartialEq)]
     pub struct EngineT {
         pub network_rules: alloc::vec::Vec<NetworkFilterListT>,
-        pub unique_domains_hashes: alloc::vec::Vec<u64>,
+        pub unique_domains_index: alloc::vec::Vec<alloc::string::String>,
+        pub unique_domains_values: alloc::vec::Vec<u32>,
         pub cosmetic_filters: alloc::boxed::Box<CosmeticFiltersT>,
         pub debug: bool,
         pub source_info: alloc::vec::Vec<SourceInfoT>,
@@ -3172,7 +3222,8 @@ pub mod fb {
         fn default() -> Self {
             Self {
                 network_rules: Default::default(),
-                unique_domains_hashes: Default::default(),
+                unique_domains_index: Default::default(),
+                unique_domains_values: Default::default(),
                 cosmetic_filters: Default::default(),
                 debug: false,
                 source_info: Default::default(),
@@ -3189,8 +3240,13 @@ pub mod fb {
                 let w: alloc::vec::Vec<_> = x.iter().map(|t| t.pack(_fbb)).collect();
                 _fbb.create_vector(&w)
             });
-            let unique_domains_hashes = Some({
-                let x = &self.unique_domains_hashes;
+            let unique_domains_index = Some({
+                let x = &self.unique_domains_index;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
+            let unique_domains_values = Some({
+                let x = &self.unique_domains_values;
                 _fbb.create_vector(x)
             });
             let cosmetic_filters = Some({
@@ -3207,7 +3263,8 @@ pub mod fb {
                 _fbb,
                 &EngineArgs {
                     network_rules,
-                    unique_domains_hashes,
+                    unique_domains_index,
+                    unique_domains_values,
                     cosmetic_filters,
                     debug,
                     source_info,

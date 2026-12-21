@@ -12,9 +12,8 @@ table NetworkFilter {
   // (the most common mask, covering ~50% of filters).
   mask: uint32 = 540221439;  // 0x20331FFF
 
-  /// These arrays contain sorted (ascending) indices in the |unique_domains_hashes|
-  /// instead of the hashes themselves. This approach saves memory, as there
-  /// typically aren’t many unique hashes
+  /// These arrays store domain IDs in ascending order to save space.
+  /// See |Engine.unique_domains_values|.
   opt_domains: [uint32];
   opt_not_domains: [uint32];
 
@@ -142,8 +141,9 @@ table Engine {
   /// The size must be NetworkFilterListId::Size.
   network_rules: [NetworkFilterList] (required);
 
-  /// Contains hashes for opt_(not)_domains. See opt_domains for details.
-  unique_domains_hashes: [uint64] (required);
+  /// Domain names and their IDs are stored in a hash table.
+  unique_domains_index: [string] (required);
+  unique_domains_values: [uint32] (required);
 
   cosmetic_filters: CosmeticFilters (required);
 
