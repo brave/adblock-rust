@@ -245,10 +245,7 @@ impl CosmeticFilterCache {
 
         let mut except_all_scripts = false;
 
-        let labels: Vec<&&str> = request_entities
-            .iter()
-            .chain(request_hostnames.iter())
-            .collect();
+        let labels = || request_entities.iter().chain(&request_hostnames);
 
         let cosmetic_filters = self.filter_data_context.memory.root().cosmetic_filters();
         let hostname_rules_view = FlatMapView::new(
@@ -264,9 +261,9 @@ impl CosmeticFilterCache {
             cosmetic_filters.hostname_inject_script_values(),
         );
 
-        for label in labels.iter() {
+        for &label in labels() {
             // Handle top-level hide selectors
-            if let Some(hide_iterator) = hostname_hide_view.get(**label) {
+            if let Some(hide_iterator) = hostname_hide_view.get(label) {
                 for hide_selector in hide_iterator {
                     if !exceptions.contains(hide_selector) {
                         specific_hide_selectors.insert(hide_selector.to_owned());
@@ -275,7 +272,7 @@ impl CosmeticFilterCache {
             }
 
             // Handle top-level inject scripts with encoded permissions
-            if let Some(script_iterator) = hostname_inject_script_view.get(**label) {
+            if let Some(script_iterator) = hostname_inject_script_view.get(label) {
                 for encoded_script in script_iterator {
                     let (permission, script) = decode_script_with_permission(encoded_script);
                     script_injections
@@ -286,7 +283,7 @@ impl CosmeticFilterCache {
             }
 
             // Handle remaining rule types from HostnameSpecificRules
-            if let Some(hostname_rules) = hostname_rules_view.get(**label) {
+            if let Some(hostname_rules) = hostname_rules_view.get(label) {
                 // Process procedural actions
                 if let Some(procedural_actions_rules) = hostname_rules.procedural_action() {
                     for action in procedural_actions_rules.iter() {
@@ -297,8 +294,8 @@ impl CosmeticFilterCache {
         }
 
         // Process unhide/exception filters
-        for label in labels.iter() {
-            if let Some(hostname_rules) = hostname_rules_view.get(**label) {
+        for &label in labels() {
+            if let Some(hostname_rules) = hostname_rules_view.get(label) {
                 // Process unhide selectors (special behavior: they also go in exceptions)
                 if let Some(unhide_rules) = hostname_rules.unhide() {
                     for selector in unhide_rules.iter() {

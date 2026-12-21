@@ -1046,7 +1046,7 @@ mod matching_tests {
 
     /// Whether the request label is one of the filter's locations.
     fn bin_lookup(locations: &[String], label: &str) -> bool {
-        locations.iter().any(|l| l == label)
+        locations.binary_search(&label.to_string()).is_ok()
     }
 
     trait MatchByStr {
