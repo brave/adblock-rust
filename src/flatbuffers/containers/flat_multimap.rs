@@ -124,9 +124,20 @@ impl<I: Ord + std::hash::Hash, V> FlatMultiMapBuilder<I, V> {
         let mut indexes = Vec::with_capacity(entries.len());
         let mut values = Vec::with_capacity(entries.len());
 
-        for (key, value) in entries {
-            indexes.push(FlatSerialize::serialize(key, builder));
+        // Equal keys are adjacent after sorting: serialize each key once
+        // for all its values (i.e. a string key is stored once, not per value).
+        let mut entries = entries.into_iter().peekable();
+        while let Some((key, value)) = entries.next() {
             values.push(FlatSerialize::serialize(value, builder));
+            let mut count = 1;
+            while let Some((_, value)) = entries.next_if(|(next_key, _)| *next_key == key) {
+                values.push(FlatSerialize::serialize(value, builder));
+                count += 1;
+            }
+            let index = FlatSerialize::serialize(key, builder);
+            for _ in 0..count {
+                indexes.push(index.clone());
+            }
         }
 
         let indexes_vec = builder.raw_builder().create_vector(&indexes);

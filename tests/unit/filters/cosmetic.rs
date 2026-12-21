@@ -5,10 +5,10 @@ mod parse_tests {
     /// An easily modified summary of a `CosmeticFilter` rule to be used in tests.
     #[derive(Debug, PartialEq)]
     struct CosmeticFilterBreakdown {
-        entities: Option<Vec<Hash>>,
-        hostnames: Option<Vec<Hash>>,
-        not_entities: Option<Vec<Hash>>,
-        not_hostnames: Option<Vec<Hash>>,
+        entities: Option<Vec<String>>,
+        hostnames: Option<Vec<String>>,
+        not_entities: Option<Vec<String>>,
+        not_hostnames: Option<Vec<String>>,
         selector: SelectorType,
         action: Option<CosmeticFilterAction>,
 
@@ -120,14 +120,14 @@ mod parse_tests {
         );
     }
 
-    /// Produces a sorted vec of the hashes of all the given domains.
+    /// Produces a sorted vec of all the given domains.
     ///
     /// For convenience, the return value is wrapped in a `Some()` to be consumed by a
     /// `CosmeticFilterBreakdown`.
-    fn sort_hash_domains(domains: Vec<&str>) -> Option<Vec<Hash>> {
-        let mut hashes: Vec<_> = domains.iter().map(|d| crate::utils::fast_hash(d)).collect();
-        hashes.sort();
-        Some(hashes)
+    fn sort_domains(domains: Vec<&str>) -> Option<Vec<String>> {
+        let mut domains: Vec<_> = domains.iter().map(|d| d.to_string()).collect();
+        domains.sort();
+        Some(domains)
     }
 
     #[test]
@@ -136,7 +136,7 @@ mod parse_tests {
             r#"u00p.com##div[class^="adv-box"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[class^="adv-box"]"#.to_string()),
-                hostnames: sort_hash_domains(vec!["u00p.com"]),
+                hostnames: sort_domains(vec!["u00p.com"]),
                 ..Default::default()
             },
         );
@@ -144,7 +144,7 @@ mod parse_tests {
             r#"distractify.com##div[class*="AdInArticle"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[class*="AdInArticle"]"#.to_string()),
-                hostnames: sort_hash_domains(vec!["distractify.com"]),
+                hostnames: sort_domains(vec!["distractify.com"]),
                 ..Default::default()
             },
         );
@@ -154,7 +154,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"a[href^="http://affiliates.allposters.com/"]"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec!["soundtrackcollector.com", "the-numbers.com"]),
+                hostnames: sort_domains(vec!["soundtrackcollector.com", "the-numbers.com"]),
                 ..Default::default()
             },
         );
@@ -162,7 +162,7 @@ mod parse_tests {
             r#"thelocal.at,thelocal.ch,thelocal.de,thelocal.dk,thelocal.es,thelocal.fr,thelocal.it,thelocal.no,thelocal.se##div[class*="-widget"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[class*="-widget"]"#.to_string()),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "thelocal.at",
                     "thelocal.ch",
                     "thelocal.de",
@@ -180,7 +180,7 @@ mod parse_tests {
             r#"base64decode.org,base64encode.org,beautifyjson.org,minifyjson.org,numgen.org,pdfmrg.com,pdfspl.com,prettifycss.com,pwdgen.org,strlength.com,strreverse.com,uglifyjs.net,urldecoder.org##div[class^="banner_"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[class^="banner_"]"#.to_string()),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "base64decode.org",
                     "base64encode.org",
                     "beautifyjson.org",
@@ -204,7 +204,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"div[style="width:300px; height:250px;"]"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "adforum.com",
                     "alliednews.com",
                     "americustimesrecorder.com",
@@ -369,7 +369,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"a[href="http://forums.tf2maps.net/payments.php"]"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec!["tf2maps.net"]),
+                hostnames: sort_domains(vec!["tf2maps.net"]),
                 ..Default::default()
             },
         );
@@ -379,7 +379,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"a[href][target="_blank"] > button"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "rarbg.to",
                     "rarbg.unblockall.org",
                     "rarbgaccess.org",
@@ -401,7 +401,7 @@ mod parse_tests {
             r#"hentaifr.net,jeu.info,tuxboard.com,xstory-fr.com##+js(goyavelab-defuser.js)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"goyavelab-defuser.js"#.to_string()),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "hentaifr.net",
                     "jeu.info",
                     "tuxboard.com",
@@ -417,7 +417,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"set-constant.js, Object.keys, trueFunc"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "haus-garten-test.de",
                     "sozialversicherung-kompetent.de",
                 ]),
@@ -431,7 +431,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"abort-current-inline-script.js, Number.isNaN"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec![
+                hostnames: sort_domains(vec![
                     "airliners.de",
                     "auszeit.bio",
                     "autorevue.at",
@@ -450,7 +450,7 @@ mod parse_tests {
                     "weltfussball.at",
                     "weristdeinfreund.de",
                 ]),
-                entities: sort_hash_domains(vec!["gameswelt"]),
+                entities: sort_domains(vec!["gameswelt"]),
                 script_inject: true,
                 ..Default::default()
             },
@@ -461,7 +461,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"abort-on-property-read.js, document.cookie"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec!["prad.de"]),
+                hostnames: sort_domains(vec!["prad.de"]),
                 script_inject: true,
                 ..Default::default()
             },
@@ -472,7 +472,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"abort-on-property-read.js, Date.prototype.toUTCString"#.to_string(),
                 ),
-                hostnames: sort_hash_domains(vec!["computerbild.de"]),
+                hostnames: sort_domains(vec!["computerbild.de"]),
                 script_inject: true,
                 ..Default::default()
             },
@@ -481,7 +481,7 @@ mod parse_tests {
             r#"computerbild.de##+js(setTimeout-defuser.js, ())return)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"setTimeout-defuser.js, ())return"#.to_string()),
-                hostnames: sort_hash_domains(vec!["computerbild.de"]),
+                hostnames: sort_domains(vec!["computerbild.de"]),
                 script_inject: true,
                 ..Default::default()
             },
@@ -494,7 +494,7 @@ mod parse_tests {
             r#"monova.*##+js(nowebrtc.js)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"nowebrtc.js"#.to_string()),
-                entities: sort_hash_domains(vec!["monova"]),
+                entities: sort_domains(vec!["monova"]),
                 script_inject: true,
                 ..Default::default()
             },
@@ -503,7 +503,7 @@ mod parse_tests {
             r#"monova.*##tr.success.desktop"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"tr.success.desktop"#.to_string()),
-                entities: sort_hash_domains(vec!["monova"]),
+                entities: sort_domains(vec!["monova"]),
                 ..Default::default()
             },
         );
@@ -513,7 +513,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#"script + [class] > [class]:first-child"#.to_string(),
                 ),
-                entities: sort_hash_domains(vec!["monova"]),
+                entities: sort_domains(vec!["monova"]),
                 unhide: true,
                 ..Default::default()
             },
@@ -522,8 +522,8 @@ mod parse_tests {
             r#"adshort.im,adsrt.*#@#[id*="ScriptRoot"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"[id*="ScriptRoot"]"#.to_string()),
-                hostnames: sort_hash_domains(vec!["adshort.im"]),
-                entities: sort_hash_domains(vec!["adsrt"]),
+                hostnames: sort_domains(vec!["adshort.im"]),
+                entities: sort_domains(vec!["adsrt"]),
                 unhide: true,
                 ..Default::default()
             },
@@ -532,7 +532,7 @@ mod parse_tests {
             r#"downloadsource.*##.date:not(dt):style(display: block !important;)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#".date:not(dt)"#.to_string()),
-                entities: sort_hash_domains(vec!["downloadsource"]),
+                entities: sort_domains(vec!["downloadsource"]),
                 action: Some(CosmeticFilterAction::Style(
                     "display: block !important;".into(),
                 )),
@@ -547,7 +547,7 @@ mod parse_tests {
             r#"chip.de##.video-wrapper > video[style]:style(display:block!important;padding-top:0!important;)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#".video-wrapper > video[style]"#.to_string()),
-                hostnames: sort_hash_domains(vec!["chip.de"]),
+                hostnames: sort_domains(vec!["chip.de"]),
                 action: Some(CosmeticFilterAction::Style(
                     "display:block!important;padding-top:0!important;".into(),
                 )),
@@ -558,7 +558,7 @@ mod parse_tests {
             r#"allmusic.com##.advertising.medium-rectangle:style(min-height: 1px !important;)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#".advertising.medium-rectangle"#.to_string()),
-                hostnames: sort_hash_domains(vec!["allmusic.com"]),
+                hostnames: sort_domains(vec!["allmusic.com"]),
                 action: Some(CosmeticFilterAction::Style(
                     "min-height: 1px !important;".into(),
                 )),
@@ -570,7 +570,7 @@ mod parse_tests {
             r#"quora.com##.signup_wall_prevent_scroll .SiteHeader,.signup_wall_prevent_scroll .LoggedOutFooter,.signup_wall_prevent_scroll .ContentWrapper:style(filter: none !important;)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#".signup_wall_prevent_scroll .SiteHeader, .signup_wall_prevent_scroll .LoggedOutFooter, .signup_wall_prevent_scroll .ContentWrapper"#.to_string()),
-                hostnames: sort_hash_domains(vec!["quora.com"]),
+                hostnames: sort_domains(vec!["quora.com"]),
                 action: Some(CosmeticFilterAction::Style("filter: none !important;".into())),
                 ..Default::default()
             }
@@ -579,7 +579,7 @@ mod parse_tests {
             r#"imdb.com##body#styleguide-v2:style(background-color: #e3e2dd !important; background-image: none !important;)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"body#styleguide-v2"#.to_string()),
-                hostnames: sort_hash_domains(vec!["imdb.com"]),
+                hostnames: sort_domains(vec!["imdb.com"]),
                 action: Some(CosmeticFilterAction::Style(
                     "background-color: #e3e2dd !important; background-image: none !important;"
                         .into(),
@@ -591,7 +591,7 @@ mod parse_tests {
             r#"streamcloud.eu###login > div[style^="width"]:style(display: block !important)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"#login > div[style^="width"]"#.to_string()),
-                hostnames: sort_hash_domains(vec!["streamcloud.eu"]),
+                hostnames: sort_domains(vec!["streamcloud.eu"]),
                 action: Some(CosmeticFilterAction::Style(
                     "display: block !important".into(),
                 )),
@@ -602,11 +602,7 @@ mod parse_tests {
             r#"moonbit.co.in,moondoge.co.in,moonliteco.in##[src^="//coinad.com/ads/"]:style(visibility: collapse !important)"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"[src^="//coinad.com/ads/"]"#.to_string()),
-                hostnames: sort_hash_domains(vec![
-                    "moonbit.co.in",
-                    "moondoge.co.in",
-                    "moonliteco.in",
-                ]),
+                hostnames: sort_domains(vec!["moonbit.co.in", "moondoge.co.in", "moonliteco.in"]),
                 action: Some(CosmeticFilterAction::Style(
                     "visibility: collapse !important".into(),
                 )),
@@ -628,7 +624,7 @@ mod parse_tests {
             "неlloworlд.com#@##week",
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss("#week".to_string()),
-                hostnames: sort_hash_domains(vec!["xn--lloworl-5ggb3f.com"]),
+                hostnames: sort_domains(vec!["xn--lloworl-5ggb3f.com"]),
                 unhide: true,
                 ..Default::default()
             },
@@ -643,7 +639,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".fixed.bottom-0.\[\@media\(max-width\:1350px\)\]\:hidden"#.to_string(),
                 ),
-                hostnames: Some(vec![2102614015710080174]),
+                hostnames: sort_domains(vec!["temp-mail.io"]),
                 ..Default::default()
             },
         );
@@ -651,7 +647,7 @@ mod parse_tests {
             r#"pinloker.com,sekilastekno.com###main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"#main:has(a[\@click="scroll"][target="_blank"]) .entry-content > figure, h3, h4, ol, p, ul"#.to_string()),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             }
         );
@@ -661,7 +657,7 @@ mod parse_tests {
                 selector: SelectorType::PlainCss(
                     r#".separator > a[\@click="scroll"][target="_blank"]"#.to_string(),
                 ),
-                hostnames: Some(vec![6774884157174391526, 8625775575346486664]),
+                hostnames: sort_domains(vec!["pinloker.com", "sekilastekno.com"]),
                 ..Default::default()
             },
         );
@@ -672,7 +668,7 @@ mod parse_tests {
                 action: Some(CosmeticFilterAction::Style(
                     "display: flex !important;".to_string(),
                 )),
-                hostnames: Some(vec![12306889736704683473]),
+                hostnames: sort_domains(vec!["senpai-stream.net"]),
                 ..Default::default()
             },
         );
@@ -680,7 +676,7 @@ mod parse_tests {
             r#"presearch.com##div[\:class*="AdClass"]"#,
             CosmeticFilterBreakdown {
                 selector: SelectorType::PlainCss(r#"div[\:class*="AdClass"]"#.to_string()),
-                hostnames: Some(vec![15231640029204839219]),
+                hostnames: sort_domains(vec!["presearch.com"]),
                 ..Default::default()
             },
         );
@@ -706,7 +702,7 @@ mod parse_tests {
                 &format!("example.com##{raw}"),
                 CosmeticFilterBreakdown {
                     selector: SelectorType::Procedural(expected_selectors),
-                    hostnames: sort_hash_domains(vec!["example.com"]),
+                    hostnames: sort_domains(vec!["example.com"]),
                     ..Default::default()
                 },
             );
@@ -908,7 +904,7 @@ mod parse_tests {
         check_parse_result(
             "example.com###remove-id {remove: true;}",
             CosmeticFilterBreakdown {
-                hostnames: sort_hash_domains(vec!["example.com"]),
+                hostnames: sort_domains(vec!["example.com"]),
                 selector: SelectorType::PlainCss("#remove-id".to_string()),
                 action: Some(CosmeticFilterAction::Remove),
                 ..Default::default()
@@ -917,7 +913,7 @@ mod parse_tests {
         check_parse_result(
             r#"example.com##div[style*="width: 45px;"] {remove: true;}"#,
             CosmeticFilterBreakdown {
-                hostnames: sort_hash_domains(vec!["example.com"]),
+                hostnames: sort_domains(vec!["example.com"]),
                 selector: SelectorType::PlainCss(r#"div[style*="width: 45px;"]"#.to_string()),
                 action: Some(CosmeticFilterAction::Remove),
                 ..Default::default()
@@ -926,7 +922,7 @@ mod parse_tests {
         check_parse_result(
             r#"chip.de##.ft-charts-main > div:not(.List):not(.caps) {remove:true;}"#,
             CosmeticFilterBreakdown {
-                hostnames: sort_hash_domains(vec!["chip.de"]),
+                hostnames: sort_domains(vec!["chip.de"]),
                 selector: SelectorType::PlainCss(
                     r#".ft-charts-main > div:not(.List):not(.caps)"#.to_string(),
                 ),
@@ -937,7 +933,7 @@ mod parse_tests {
         check_parse_result(
             "example.com###inline-css-id {background-color: #0dc74b;}",
             CosmeticFilterBreakdown {
-                hostnames: sort_hash_domains(vec!["example.com"]),
+                hostnames: sort_domains(vec!["example.com"]),
                 selector: SelectorType::PlainCss("#inline-css-id".to_string()),
                 action: Some(CosmeticFilterAction::Style(
                     "background-color: #0dc74b;".into(),
@@ -948,7 +944,7 @@ mod parse_tests {
         check_parse_result(
             "example.com##.ad {display: none;}",
             CosmeticFilterBreakdown {
-                hostnames: sort_hash_domains(vec!["example.com"]),
+                hostnames: sort_domains(vec!["example.com"]),
                 selector: SelectorType::PlainCss(".ad".to_string()),
                 action: Some(CosmeticFilterAction::Style("display: none;".into())),
                 ..Default::default()
@@ -1003,41 +999,24 @@ mod parse_tests {
 #[cfg(test)]
 mod util_tests {
     use super::super::*;
-    use crate::utils::fast_hash;
 
     #[test]
-    fn label_hashing() {
+    fn get_labels_from_hostname() {
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz", 11, 11),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz", 11, 11),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 15, 8),
-            vec![
-                fast_hash("baz.com"),
-                fast_hash("bar.baz.com"),
-                fast_hash("foo.bar.baz.com")
-            ]
+            get_labels("foo.bar.baz.com", 15, 8),
+            vec!["baz.com", "bar.baz.com", "foo.bar.baz.com"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 11, 11),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz.com", 11, 11),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
         assert_eq!(
-            get_hashes_from_labels("foo.bar.baz.com", 11, 8),
-            vec![
-                fast_hash("baz"),
-                fast_hash("bar.baz"),
-                fast_hash("foo.bar.baz")
-            ]
+            get_labels("foo.bar.baz.com", 11, 8),
+            vec!["baz", "bar.baz", "foo.bar.baz"]
         );
     }
 
@@ -1064,10 +1043,14 @@ mod util_tests {
 #[cfg(test)]
 mod matching_tests {
     use super::super::*;
-    use crate::utils::bin_lookup;
+
+    /// Whether the request label is one of the filter's locations.
+    fn bin_lookup(locations: &[String], label: &str) -> bool {
+        locations.binary_search(&label.to_string()).is_ok()
+    }
 
     trait MatchByStr {
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool;
+        fn matches(&self, request_entities: &[&str], request_hostnames: &[&str]) -> bool;
         fn matches_str(&self, hostname: &str, domain: &str) -> bool;
     }
 
@@ -1078,19 +1061,19 @@ mod matching_tests {
         fn matches_str(&self, hostname: &str, domain: &str) -> bool {
             debug_assert!(hostname.len() >= domain.len());
 
-            let request_entities = get_entity_hashes_from_labels(hostname, domain);
+            let request_entities = get_entity_labels(hostname, domain);
 
-            let request_hostnames = get_hostname_hashes_from_labels(hostname, domain);
+            let request_hostnames = get_hostname_labels(hostname, domain);
 
             self.matches(&request_entities[..], &request_hostnames[..])
         }
 
         /// Check whether this rule applies to content from the hostname and domain corresponding to
-        /// the provided hash lists.
+        /// the provided hostname and entity lists.
         ///
         /// See the `matches_str` test function for an example of how to convert hostnames and
-        /// domains into the appropriate hash lists.
-        fn matches(&self, request_entities: &[Hash], request_hostnames: &[Hash]) -> bool {
+        /// domains into those lists.
+        fn matches(&self, request_entities: &[&str], request_hostnames: &[&str]) -> bool {
             let has_hostname_constraint = self.has_hostname_constraint();
             if !has_hostname_constraint {
                 return true;
@@ -1105,7 +1088,7 @@ mod matching_tests {
             if let Some(ref filter_not_hostnames) = self.not_hostnames
                 && request_hostnames
                     .iter()
-                    .any(|hash| bin_lookup(filter_not_hostnames, *hash))
+                    .any(|hostname| bin_lookup(filter_not_hostnames, hostname))
             {
                 return false;
             }
@@ -1113,7 +1096,7 @@ mod matching_tests {
             if let Some(ref filter_not_entities) = self.not_entities
                 && request_entities
                     .iter()
-                    .any(|hash| bin_lookup(filter_not_entities, *hash))
+                    .any(|entity| bin_lookup(filter_not_entities, entity))
             {
                 return false;
             }
@@ -1122,7 +1105,7 @@ mod matching_tests {
                 if let Some(ref filter_hostnames) = self.hostnames
                     && request_hostnames
                         .iter()
-                        .any(|hash| bin_lookup(filter_hostnames, *hash))
+                        .any(|hostname| bin_lookup(filter_hostnames, hostname))
                 {
                     return true;
                 }
@@ -1130,7 +1113,7 @@ mod matching_tests {
                 if let Some(ref filter_entities) = self.entities
                     && request_entities
                         .iter()
-                        .any(|hash| bin_lookup(filter_entities, *hash))
+                        .any(|entity| bin_lookup(filter_entities, entity))
                 {
                     return true;
                 }

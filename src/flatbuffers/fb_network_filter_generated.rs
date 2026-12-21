@@ -1683,7 +1683,9 @@ pub mod fb {
             };
             let hostname_hide_index = {
                 let x = self.hostname_hide_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_hide_values = {
                 let x = self.hostname_hide_values();
@@ -1693,7 +1695,9 @@ pub mod fb {
             };
             let hostname_inject_script_index = {
                 let x = self.hostname_inject_script_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_inject_script_values = {
                 let x = self.hostname_inject_script_values();
@@ -1703,7 +1707,9 @@ pub mod fb {
             };
             let hostname_index = {
                 let x = self.hostname_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_values = {
                 let x = self.hostname_values();
@@ -1845,19 +1851,20 @@ pub mod fb {
             }
         }
         /// Simple hostname-specific hide rules, e.g. `example.com##.ad`.
-        /// Stored as a multi-map `hostname_hash` => `selector`.
+        /// Stored as a multi-map `hostname` => `selector`.
         /// Doesn't belong to HostnameSpecificRules for performance reasons.
         #[inline]
-        pub fn hostname_hide_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_hide_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_HIDE_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_HIDE_INDEX, None)
                     .unwrap()
             }
         }
@@ -1878,21 +1885,22 @@ pub mod fb {
         }
         /// Rules with a scriptlet to inject along with any arguments, e.g.
         /// `example.com##+js(acis, Number.isNan)`.
-        /// Stored as a multi-map `hostname_hash` => `script_plus_permission_byte`
+        /// Stored as a multi-map `hostname` => `script_plus_permission_byte`
         /// The content is the contents of the `+js(...)` syntax construct plus
         /// last byte stores permission to save memory.
         /// Doesn't belong to HostnameSpecificRules for performance reasons.
         #[inline]
-        pub fn hostname_inject_script_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_inject_script_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX, None)
                     .unwrap()
             }
         }
@@ -1911,18 +1919,20 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// A map to store the other host-specific cosmetic rules.
+        /// A map `hostname` => `HostnameSpecificRules` to store the other
+        /// host-specific cosmetic rules.
         #[inline]
-        pub fn hostname_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_INDEX, None)
                     .unwrap()
             }
         }
@@ -1995,15 +2005,15 @@ pub mod fb {
                     Self::VT_COMPLEX_ID_RULES_VALUES,
                     true,
                 )?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "hostname_hide_index",
-                    Self::VT_HOSTNAME_HIDE_INDEX,
-                    true,
-                )?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_hide_index", Self::VT_HOSTNAME_HIDE_INDEX, true)?
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
                 >>("hostname_hide_values", Self::VT_HOSTNAME_HIDE_VALUES, true)?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>(
                     "hostname_inject_script_index",
                     Self::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
                     true,
@@ -2015,11 +2025,9 @@ pub mod fb {
                     Self::VT_HOSTNAME_INJECT_SCRIPT_VALUES,
                     true,
                 )?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "hostname_index",
-                    Self::VT_HOSTNAME_INDEX,
-                    true,
-                )?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_index", Self::VT_HOSTNAME_INDEX, true)?
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<
                         '_,
@@ -2066,20 +2074,31 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<StringVector<'a>>>,
             >,
         >,
-        pub hostname_hide_index: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_hide_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_hide_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
             >,
         >,
-        pub hostname_inject_script_index:
-            Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_inject_script_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_inject_script_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
             >,
         >,
-        pub hostname_index: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<
@@ -2202,7 +2221,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_hide_index(
             &mut self,
-            hostname_hide_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_hide_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_HIDE_INDEX,
@@ -2224,7 +2245,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_inject_script_index(
             &mut self,
-            hostname_inject_script_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_inject_script_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
@@ -2246,7 +2269,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_index(
             &mut self,
-            hostname_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_INDEX,
@@ -2382,11 +2407,11 @@ pub mod fb {
         pub complex_class_rules_values: alloc::vec::Vec<StringVectorT>,
         pub complex_id_rules_index: alloc::vec::Vec<alloc::string::String>,
         pub complex_id_rules_values: alloc::vec::Vec<StringVectorT>,
-        pub hostname_hide_index: alloc::vec::Vec<u64>,
+        pub hostname_hide_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_hide_values: alloc::vec::Vec<alloc::string::String>,
-        pub hostname_inject_script_index: alloc::vec::Vec<u64>,
+        pub hostname_inject_script_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_inject_script_values: alloc::vec::Vec<alloc::string::String>,
-        pub hostname_index: alloc::vec::Vec<u64>,
+        pub hostname_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_values: alloc::vec::Vec<HostnameSpecificRulesT>,
     }
     impl Default for CosmeticFiltersT {
@@ -2450,7 +2475,8 @@ pub mod fb {
             });
             let hostname_hide_index = Some({
                 let x = &self.hostname_hide_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_hide_values = Some({
                 let x = &self.hostname_hide_values;
@@ -2459,7 +2485,8 @@ pub mod fb {
             });
             let hostname_inject_script_index = Some({
                 let x = &self.hostname_inject_script_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_inject_script_values = Some({
                 let x = &self.hostname_inject_script_values;
@@ -2468,7 +2495,8 @@ pub mod fb {
             });
             let hostname_index = Some({
                 let x = &self.hostname_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_values = Some({
                 let x = &self.hostname_values;
