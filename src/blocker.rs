@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::ops::DerefMut;
 
 use crate::filters::fb_network_builder::NetworkFilterListId;
-use crate::filters::filter_data_context::FilterDataContextRef;
+use crate::filters::filter_data_context::{FilterDataContextRef, RequestContext};
 use crate::filters::network::NetworkFilterMaskHelper;
 use crate::network_filter_list::NetworkFilterList;
 use crate::regex_manager::{RegexDiscardPolicy, RegexManager};
@@ -144,17 +144,17 @@ impl Blocker {
 
     pub fn check_generic_hide(&self, hostname_request: &Request) -> bool {
         let mut regex_manager = self.borrow_regex_manager();
+        let ctx = RequestContext::new(&self.filter_data_context, hostname_request);
         self.generic_hide()
-            .check(hostname_request, &mut regex_manager)
+            .check(&ctx, &mut regex_manager)
             .is_some()
     }
 
     #[cfg(test)]
     pub(crate) fn check_exceptions(&self, request: &Request) -> bool {
         let mut regex_manager = self.borrow_regex_manager();
-        self.exceptions()
-            .check(request, &mut regex_manager)
-            .is_some()
+        let ctx = RequestContext::new(&self.filter_data_context, request);
+        self.exceptions().check(&ctx, &mut regex_manager).is_some()
     }
 
     pub fn check_parameterized(
@@ -168,6 +168,7 @@ impl Blocker {
         if !request.is_supported {
             return BlockerResult::default();
         }
+        let ctx = RequestContext::new(&self.filter_data_context, request);
 
         // Check the filters in the following order:
         // 1. $important (not subject to exceptions)
@@ -176,11 +177,11 @@ impl Blocker {
         // 4. exceptions - if any non-important match of forced
 
         // Always check important filters
-        let important_filter = self.importants().check(request, &mut regex_manager);
+        let important_filter = self.importants().check(&ctx, &mut regex_manager);
 
         // only check the rest of the rules if not previously matched
         let filter = if important_filter.is_none() && !matched_rule {
-            self.filters().check(request, &mut regex_manager)
+            self.filters().check(&ctx, &mut regex_manager)
         } else {
             important_filter
         };
@@ -188,17 +189,15 @@ impl Blocker {
         let exception = match filter.as_ref() {
             // if no other rule matches, only check exceptions if forced to
             None if matched_rule || force_check_exceptions => {
-                self.exceptions().check(request, &mut regex_manager)
+                self.exceptions().check(&ctx, &mut regex_manager)
             }
             None => None,
             // If matched an important filter, exceptions don't atter
             Some(f) if f.filter_mask.is_important() => None,
-            Some(_) => self.exceptions().check(request, &mut regex_manager),
+            Some(_) => self.exceptions().check(&ctx, &mut regex_manager),
         };
 
-        let redirect_filters = self
-            .redirects()
-            .check_all(request, regex_manager.deref_mut());
+        let redirect_filters = self.redirects().check_all(&ctx, regex_manager.deref_mut());
 
         // Extract the highest priority redirect directive.
         // 1. Exceptions - can bail immediately if found
@@ -262,7 +261,7 @@ impl Blocker {
         let rewritten_url = if important {
             None
         } else {
-            Self::apply_removeparam(&self.removeparam(), request, regex_manager.deref_mut())
+            Self::apply_removeparam(&self.removeparam(), &ctx, regex_manager.deref_mut())
         };
 
         // If something has already matched before but we don't know what, still return a match
@@ -285,7 +284,7 @@ impl Blocker {
 
     fn apply_removeparam(
         removeparam_filters: &NetworkFilterList,
-        request: &Request,
+        ctx: &RequestContext,
         regex_manager: &mut RegexManager,
     ) -> Option<String> {
         /// Represents an `&`-separated argument from a URL query parameter string
@@ -305,7 +304,7 @@ impl Blocker {
             }
         }
 
-        let url = &request.original_url;
+        let url = &ctx.request.original_url;
         // Only check for removeparam if there's a query string in the request URL
         if let Some(i) = find_char(b'?', url.as_bytes()) {
             // String indexing safety: indices come from `.len()` or `find_char` on individual ASCII
@@ -329,7 +328,7 @@ impl Blocker {
                 .map(|param| (param, true))
                 .collect();
 
-            let filters = removeparam_filters.check_all(request, regex_manager);
+            let filters = removeparam_filters.check_all(ctx, regex_manager);
             let mut rewrite = false;
             for removeparam_filter in filters {
                 if let Some(removeparam) = &removeparam_filter.modifier_option {
@@ -383,7 +382,8 @@ impl Blocker {
         }
 
         let mut regex_manager = self.borrow_regex_manager();
-        let filters = self.csp().check_all(request, &mut regex_manager);
+        let ctx = RequestContext::new(&self.filter_data_context, request);
+        let filters = self.csp().check_all(&ctx, &mut regex_manager);
 
         if filters.is_empty() {
             return None;

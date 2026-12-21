@@ -101,6 +101,8 @@ pub struct Request {
     pub url: String,
     pub hostname: String,
     pub(crate) hostname_hashes: Option<Vec<utils::Hash>>,
+
+    pub(crate) source_hostname: String,
     pub(crate) source_hostname_hashes: Option<Vec<utils::Hash>>,
 
     pub(crate) url_lower_cased: String,
@@ -166,6 +168,7 @@ impl Request {
             url_lower_cased,
             hostname_hashes,
             source_hostname_hashes,
+            source_hostname: source_hostname.to_owned(),
             is_third_party: third_party,
             is_http,
             is_https,
@@ -243,13 +246,16 @@ fn hostname_hashes_from_labels(hostname: &str) -> Option<Vec<utils::Hash>> {
         return None;
     }
     let mut hashes = Vec::with_capacity(4);
-    hashes.push(utils::fast_hash(hostname));
-    for (i, c) in hostname.char_indices() {
-        if c == '.' && i + 1 < hostname.len() {
-            hashes.push(utils::fast_hash(&hostname[i + 1..]));
-        }
-    }
+    hashes.extend(hostname_suffixes(hostname).map(utils::fast_hash));
     Some(hashes)
+}
+
+/// The hostname and then each of its parent domains.
+pub(crate) fn hostname_suffixes(hostname: &str) -> impl Iterator<Item = &str> {
+    let parents = memchr::memchr_iter(b'.', hostname.as_bytes())
+        .map(move |dot| &hostname[dot + 1..])
+        .filter(|parent| !parent.is_empty());
+    std::iter::once(hostname).chain(parents)
 }
 
 fn calculate_tokens(url_lower_cased: &str) -> Vec<utils::Hash> {

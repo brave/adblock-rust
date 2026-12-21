@@ -1,31 +1,32 @@
 //! Builder for creating flatbuffer with serialized engine.
 
-use std::collections::HashMap;
-
 use flatbuffers::WIPOffset;
 
 use crate::flatbuffers::containers::flat_serialize::FlatBuilder;
+use crate::flatbuffers::containers::hash_map::HashMapBuilder;
 use crate::flatbuffers::unsafe_tools::VerifiedFlatbufferMemory;
-use crate::utils::Hash;
 
+use super::filter_data_context::DomainId;
 use super::flat::fb;
 
 #[derive(Default)]
 pub(crate) struct EngineFlatBuilder<'a> {
     fb_builder: flatbuffers::FlatBufferBuilder<'a>,
-    unique_domains_hashes: Vec<Hash>,
-    unique_domains_hashes_map: HashMap<Hash, u32>,
+    /// Maps domain names to domain IDs.
+    unique_domains: HashMapBuilder<String, DomainId>,
+    next_domain_id: DomainId,
 }
 
 impl<'a> EngineFlatBuilder<'a> {
-    pub fn get_or_insert_unique_domain_hash(&mut self, h: &Hash) -> u32 {
-        if let Some(&index) = self.unique_domains_hashes_map.get(h) {
-            return index;
+    pub fn get_or_insert_unique_domain(&mut self, name: &str) -> DomainId {
+        // An empty key marks an empty slot; no lookup returns `DomainId::MAX`.
+        if name.is_empty() {
+            return DomainId::MAX;
         }
-        let index = self.unique_domains_hashes.len() as u32;
-        self.unique_domains_hashes.push(*h);
-        self.unique_domains_hashes_map.insert(*h, index);
-        index
+        let next_id = self.next_domain_id;
+        let id = *self.unique_domains.get_or_insert(name.to_owned(), next_id);
+        self.next_domain_id = next_id.max(id + 1);
+        id
     }
 
     pub fn finish(
@@ -39,13 +40,14 @@ impl<'a> EngineFlatBuilder<'a> {
         >,
         debug: bool,
     ) -> VerifiedFlatbufferMemory {
-        let unique_domains_hashes =
-            Some(self.fb_builder.create_vector(&self.unique_domains_hashes));
+        let unique_domains = std::mem::take(&mut self.unique_domains);
+        let unique_domains = HashMapBuilder::finish(unique_domains, self.raw_builder());
         let engine = fb::Engine::create(
             self.raw_builder(),
             &fb::EngineArgs {
                 network_rules: Some(network_rules),
-                unique_domains_hashes,
+                unique_domains_index: Some(unique_domains.keys),
+                unique_domains_values: Some(unique_domains.values),
                 cosmetic_filters: Some(cosmetic_rules),
                 debug,
                 source_info: Some(source_info_vec),

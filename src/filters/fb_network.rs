@@ -1,11 +1,10 @@
 //! Flatbuffer-compatible versions of [NetworkFilter] and related functionality.
 
-use crate::filters::filter_data_context::FilterDataContext;
+use crate::filters::filter_data_context::{DomainId, FilterDataContext, RequestContext};
 use crate::filters::network::{NetworkFilterMask, NetworkFilterMaskHelper, NetworkMatchable};
 use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
 
 use crate::regex_manager::RegexManager;
-use crate::request::Request;
 
 use crate::filters::flatbuffer_generated::fb;
 use crate::sourcemap::{FilterRuleDebugInfo, SourceLocation};
@@ -125,28 +124,28 @@ impl<'a> FlatNetworkFilter<'a> {
     }
 
     #[inline(always)]
-    pub fn include_domains(&self) -> Option<&[u32]> {
+    pub fn include_domains(&self) -> Option<&[DomainId]> {
         self.fb_filter
             .opt_domains()
             .map(|data| fb_vector_to_slice(data))
     }
 
     #[inline(always)]
-    pub fn exclude_domains(&self) -> Option<&[u32]> {
+    pub fn exclude_domains(&self) -> Option<&[DomainId]> {
         self.fb_filter
             .opt_not_domains()
             .map(|data| fb_vector_to_slice(data))
     }
 
     #[inline(always)]
-    pub fn include_to_domains(&self) -> Option<&[u32]> {
+    pub fn include_to_domains(&self) -> Option<&[DomainId]> {
         self.fb_filter
             .opt_to_domains()
             .map(|data| fb_vector_to_slice(data))
     }
 
     #[inline(always)]
-    pub fn exclude_to_domains(&self) -> Option<&[u32]> {
+    pub fn exclude_to_domains(&self) -> Option<&[DomainId]> {
         self.fb_filter
             .opt_not_to_domains()
             .map(|data| fb_vector_to_slice(data))
@@ -259,42 +258,31 @@ impl NetworkFilterMaskHelper for FlatNetworkFilter<'_> {
 }
 
 impl NetworkMatchable for FlatNetworkFilter<'_> {
-    fn matches(&self, request: &Request, regex_manager: &mut RegexManager) -> bool {
+    fn matches(&self, ctx: &RequestContext, regex_manager: &mut RegexManager) -> bool {
         use crate::filters::network_matchers::{
             check_excluded_domains_mapped, check_included_domains_mapped, check_options,
             check_pattern,
         };
+        let request = ctx.request;
         if !check_options(self.mask, request) {
             return false;
         }
-        if !check_included_domains_mapped(
-            self.include_domains(),
-            request.source_hostname_hashes.as_deref(),
-            &self.filter_data_context.unique_domains_hashes_map,
-        ) {
+        if !check_included_domains_mapped(self.include_domains(), || ctx.source_domain_ids()) {
             return false;
         }
-        if !check_excluded_domains_mapped(
-            self.exclude_domains(),
-            request.source_hostname_hashes.as_deref(),
-            &self.filter_data_context.unique_domains_hashes_map,
-        ) {
+        if !check_excluded_domains_mapped(self.exclude_domains(), || ctx.source_domain_ids()) {
             return false;
         }
         // `$to=` is rare: avoid reading the optional flatbuffer fields unless the filter has it.
         if self.mask.contains(NetworkFilterMask::HAS_TO_OPTION) {
-            if !check_included_domains_mapped(
-                self.include_to_domains(),
-                request.hostname_hashes.as_deref(),
-                &self.filter_data_context.unique_domains_hashes_map,
-            ) {
+            if !check_included_domains_mapped(self.include_to_domains(), || {
+                ctx.destination_domain_ids()
+            }) {
                 return false;
             }
-            if !check_excluded_domains_mapped(
-                self.exclude_to_domains(),
-                request.hostname_hashes.as_deref(),
-                &self.filter_data_context.unique_domains_hashes_map,
-            ) {
+            if !check_excluded_domains_mapped(self.exclude_to_domains(), || {
+                ctx.destination_domain_ids()
+            }) {
                 return false;
             }
         }

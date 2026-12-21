@@ -3,11 +3,11 @@ mod parse_tests {
     use super::super::*;
 
     #[derive(Debug, PartialEq)]
-    struct NetworkFilterBreakdown {
+    struct NetworkFilterBreakdown<'a> {
         filter: Option<String>,
         hostname: Option<String>,
-        opt_domains: Option<Vec<Hash>>,
-        opt_not_domains: Option<Vec<Hash>>,
+        opt_domains: Option<Vec<&'a str>>,
+        opt_not_domains: Option<Vec<&'a str>>,
         modifier_option: Option<String>,
 
         // filter type
@@ -42,8 +42,8 @@ mod parse_tests {
         third_party: bool,
     }
 
-    impl From<&NetworkFilter<'_>> for NetworkFilterBreakdown {
-        fn from(filter: &NetworkFilter) -> NetworkFilterBreakdown {
+    impl<'a> From<&NetworkFilter<'a>> for NetworkFilterBreakdown<'a> {
+        fn from(filter: &NetworkFilter<'a>) -> NetworkFilterBreakdown<'a> {
             NetworkFilterBreakdown {
                 filter: filter.filter.string_view(),
                 hostname: filter.hostname.as_ref().map(|host| host.to_string()),
@@ -88,7 +88,7 @@ mod parse_tests {
         }
     }
 
-    fn default_network_filter_breakdown() -> NetworkFilterBreakdown {
+    fn default_network_filter_breakdown() -> NetworkFilterBreakdown<'static> {
         NetworkFilterBreakdown {
             filter: None,
             hostname: None,
@@ -129,7 +129,7 @@ mod parse_tests {
         }
     }
 
-    fn foo_method_breakdown(get: bool, head: bool, post: bool) -> NetworkFilterBreakdown {
+    fn foo_method_breakdown(get: bool, head: bool, post: bool) -> NetworkFilterBreakdown<'static> {
         let mut expected = default_network_filter_breakdown();
         expected.hostname = Some(String::from("foo"));
         expected.is_hostname_anchor = true;
@@ -566,7 +566,7 @@ mod parse_tests {
             defaults.hostname = Some(String::from("foo.com"));
             defaults.is_hostname_anchor = true;
             defaults.is_plain = true;
-            defaults.opt_domains = Some(vec![utils::fast_hash("test.com")]);
+            defaults.opt_domains = Some(vec!["test.com"]);
 
             assert_eq!(defaults, NetworkFilterBreakdown::from(&filter));
         }
@@ -579,7 +579,7 @@ mod parse_tests {
             defaults.hostname = Some(String::from("foo.com"));
             defaults.is_hostname_anchor = true;
             defaults.is_plain = true;
-            defaults.opt_domains = Some(vec![utils::fast_hash("test.com")]);
+            defaults.opt_domains = Some(vec!["test.com"]);
 
             assert_eq!(defaults, NetworkFilterBreakdown::from(&filter));
         }
@@ -641,14 +641,14 @@ mod parse_tests {
         {
             let filter =
                 NetworkFilter::parse("||foo.com$domain=bar.com", true, Default::default()).unwrap();
-            assert_eq!(filter.opt_domains, Some(vec![utils::fast_hash("bar.com")]));
+            assert_eq!(filter.opt_domains, Some(vec!["bar.com"]));
             assert_eq!(filter.opt_not_domains, None);
         }
         {
             let filter =
                 NetworkFilter::parse("||foo.com$domain=bar.com|baz.com", true, Default::default())
                     .unwrap();
-            let mut domains = vec![utils::fast_hash("bar.com"), utils::fast_hash("baz.com")];
+            let mut domains = vec!["bar.com", "baz.com"];
             domains.sort_unstable();
             assert_eq!(filter.opt_domains, Some(domains));
             assert_eq!(filter.opt_not_domains, None);
@@ -660,10 +660,7 @@ mod parse_tests {
                 NetworkFilter::parse("||foo.com$domain=~bar.com", true, Default::default())
                     .unwrap();
             assert_eq!(filter.opt_domains, None);
-            assert_eq!(
-                filter.opt_not_domains,
-                Some(vec![utils::fast_hash("bar.com")])
-            );
+            assert_eq!(filter.opt_not_domains, Some(vec!["bar.com"]));
         }
         {
             let filter = NetworkFilter::parse(
@@ -673,7 +670,7 @@ mod parse_tests {
             )
             .unwrap();
             assert_eq!(filter.opt_domains, None);
-            let mut domains = vec![utils::fast_hash("bar.com"), utils::fast_hash("baz.com")];
+            let mut domains = vec!["bar.com", "baz.com"];
             domains.sort_unstable();
             assert_eq!(filter.opt_not_domains, Some(domains));
         }
@@ -685,11 +682,8 @@ mod parse_tests {
                 Default::default(),
             )
             .unwrap();
-            assert_eq!(filter.opt_domains, Some(vec![utils::fast_hash("baz.com")]));
-            assert_eq!(
-                filter.opt_not_domains,
-                Some(vec![utils::fast_hash("bar.com")])
-            );
+            assert_eq!(filter.opt_domains, Some(vec!["baz.com"]));
+            assert_eq!(filter.opt_not_domains, Some(vec!["bar.com"]));
         }
         {
             let filter = NetworkFilter::parse(
@@ -698,20 +692,17 @@ mod parse_tests {
                 Default::default(),
             )
             .unwrap();
-            assert_eq!(filter.opt_domains, Some(vec![utils::fast_hash("bar.com")]));
-            assert_eq!(
-                filter.opt_not_domains,
-                Some(vec![utils::fast_hash("baz.com")])
-            );
+            assert_eq!(filter.opt_domains, Some(vec!["bar.com"]));
+            assert_eq!(filter.opt_not_domains, Some(vec!["baz.com"]));
         }
         {
             let filter =
                 NetworkFilter::parse("||foo.com$domain=foo|~bar|baz", true, Default::default())
                     .unwrap();
-            let mut domains = vec![utils::fast_hash("foo"), utils::fast_hash("baz")];
+            let mut domains = vec!["foo", "baz"];
             domains.sort();
             assert_eq!(filter.opt_domains, Some(domains));
-            assert_eq!(filter.opt_not_domains, Some(vec![utils::fast_hash("bar")]));
+            assert_eq!(filter.opt_not_domains, Some(vec!["bar"]));
         }
         // defaults to no constraint
         {
@@ -723,7 +714,7 @@ mod parse_tests {
         {
             let filter =
                 NetworkFilter::parse("||foo.com$from=bar.com", true, Default::default()).unwrap();
-            assert_eq!(filter.opt_domains, Some(vec![utils::fast_hash("bar.com")]));
+            assert_eq!(filter.opt_domains, Some(vec!["bar.com"]));
             assert_eq!(filter.opt_not_domains, None);
         }
         {
@@ -743,10 +734,7 @@ mod parse_tests {
                 NetworkFilter::parse("||foo.com$to=bar.com", true, Default::default()).unwrap();
             assert_eq!(filter.opt_domains, None);
             assert_eq!(filter.opt_not_domains, None);
-            assert_eq!(
-                filter.opt_to_domains,
-                Some(vec![utils::fast_hash("bar.com")])
-            );
+            assert_eq!(filter.opt_to_domains, Some(vec!["bar.com"]));
             assert_eq!(filter.opt_not_to_domains, None);
             assert!(filter.has_to_option());
         }
@@ -764,10 +752,7 @@ mod parse_tests {
             let filter =
                 NetworkFilter::parse("||foo.com$to=~example.it", true, Default::default()).unwrap();
             assert_eq!(filter.opt_to_domains, None);
-            assert_eq!(
-                filter.opt_not_to_domains,
-                Some(vec![utils::fast_hash("example.it")])
-            );
+            assert_eq!(filter.opt_not_to_domains, Some(vec!["example.it"]));
             assert!(filter.has_to_option());
         }
         {
@@ -787,21 +772,15 @@ mod parse_tests {
                 Default::default(),
             )
             .unwrap();
-            assert_eq!(filter.opt_domains, Some(vec![utils::fast_hash("bar.com")]));
-            assert_eq!(
-                filter.opt_to_domains,
-                Some(vec![utils::fast_hash("baz.com")])
-            );
+            assert_eq!(filter.opt_domains, Some(vec!["bar.com"]));
+            assert_eq!(filter.opt_to_domains, Some(vec!["baz.com"]));
         }
         {
             // Single-label positives are stripped when a specific host is present.
             let filter =
                 NetworkFilter::parse("||foo.com$to=domain.com|net", true, Default::default())
                     .unwrap();
-            assert_eq!(
-                filter.opt_to_domains,
-                Some(vec![utils::fast_hash("domain.com")])
-            );
+            assert_eq!(filter.opt_to_domains, Some(vec!["domain.com"]));
             assert_eq!(filter.opt_not_to_domains, None);
             assert!(!filter.to_only_broad);
         }
@@ -822,7 +801,7 @@ mod parse_tests {
             let filter =
                 NetworkFilter::parse("/somepath/*$script,to=com", true, Default::default())
                     .unwrap();
-            assert_eq!(filter.opt_to_domains, Some(vec![utils::fast_hash("com")]));
+            assert_eq!(filter.opt_to_domains, Some(vec!["com"]));
             assert!(filter.to_only_broad);
             let mut tokens_buffer = utils::TokensBuffer::default();
             assert_eq!(filter.get_tokens(&mut tokens_buffer), FilterTokens::Other);
@@ -847,24 +826,18 @@ mod parse_tests {
             let filter =
                 NetworkFilter::parse("*$to=foo.github.io", true, Default::default()).unwrap();
             assert!(!filter.to_only_broad);
-            assert_eq!(
-                filter.opt_to_domains,
-                Some(vec![utils::fast_hash("foo.github.io")])
-            );
+            assert_eq!(filter.opt_to_domains, Some(vec!["foo.github.io"]));
             let filter =
                 NetworkFilter::parse("||foo.com$to=bar.com|co.uk", true, Default::default())
                     .unwrap();
-            assert_eq!(
-                filter.opt_to_domains,
-                Some(vec![utils::fast_hash("bar.com")])
-            );
+            assert_eq!(filter.opt_to_domains, Some(vec!["bar.com"]));
             assert!(!filter.to_only_broad);
         }
         {
             // A public-suffix `$to=` next to a hostname pattern is indexed by the pattern.
             let filter =
                 NetworkFilter::parse("||example.com^$to=co.uk", true, Default::default()).unwrap();
-            assert_eq!(filter.opt_to_domains, Some(vec![utils::fast_hash("co.uk")]));
+            assert_eq!(filter.opt_to_domains, Some(vec!["co.uk"]));
             assert!(filter.to_only_broad);
             let mut tokens_buffer = utils::TokensBuffer::default();
             assert_eq!(filter.get_tokens(&mut tokens_buffer), FilterTokens::Other);
@@ -877,7 +850,7 @@ mod parse_tests {
                 Default::default(),
             )
             .unwrap();
-            assert_eq!(filter.opt_to_domains, Some(vec![utils::fast_hash("com")]));
+            assert_eq!(filter.opt_to_domains, Some(vec!["com"]));
             let mut tokens_buffer = utils::TokensBuffer::default();
             assert_eq!(
                 filter.get_tokens(&mut tokens_buffer),
@@ -892,10 +865,7 @@ mod parse_tests {
                 Default::default(),
             )
             .unwrap();
-            assert_eq!(
-                filter.opt_domains,
-                Some(vec![utils::fast_hash("ovagames.com")])
-            );
+            assert_eq!(filter.opt_domains, Some(vec!["ovagames.com"]));
             assert!(filter.opt_not_to_domains.is_some());
             assert_eq!(filter.opt_to_domains, None);
             assert!(filter.has_to_option());
@@ -1224,10 +1194,7 @@ mod parse_tests {
             .unwrap();
             assert!(filter.is_generic_hide());
             let breakdown = NetworkFilterBreakdown::from(&filter);
-            assert_eq!(
-                breakdown.opt_domains,
-                Some(vec![utils::fast_hash("example.com")])
-            );
+            assert_eq!(breakdown.opt_domains, Some(vec!["example.com"]));
         }
         {
             let filter = NetworkFilter::parse("||foo.com", true, Default::default()).unwrap();
@@ -1437,7 +1404,7 @@ mod parse_tests {
                 defaults.is_hostname_anchor = true;
                 defaults.is_plain = true;
                 defaults.from_network_types = false;
-                defaults.opt_domains = Some(vec![utils::fast_hash("bar.com")]);
+                defaults.opt_domains = Some(vec!["bar.com"]);
                 set_all_options(&mut defaults, false);
                 set_option(option, &mut defaults, true);
                 assert_eq!(defaults, NetworkFilterBreakdown::from(&filter));
@@ -1499,7 +1466,7 @@ mod parse_tests {
         defaults.from_document = true;
         defaults.is_plain = true;
         defaults.from_network_types = true;
-        defaults.opt_domains = Some(vec![utils::fast_hash("auth.wi-fi.ru")]);
+        defaults.opt_domains = Some(vec!["auth.wi-fi.ru"]);
         assert_eq!(defaults, NetworkFilterBreakdown::from(&filter));
     }
 
@@ -1594,8 +1561,7 @@ mod parse_tests {
                 filter.get_tokens(&mut tokens_buffer),
                 FilterTokens::OptToDomains
             );
-            let mut expected = [utils::fast_hash("bar.com"), utils::fast_hash("baz.com")];
-            expected.sort_unstable();
+            let expected = [utils::fast_hash("bar.com"), utils::fast_hash("baz.com")];
             assert_eq!(tokens_buffer.as_slice(), &expected);
         }
         {

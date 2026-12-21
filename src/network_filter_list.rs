@@ -5,13 +5,12 @@ use std::fmt;
 use flatbuffers::ForwardsUOffset;
 
 use crate::filters::fb_network::FlatNetworkFilter;
-use crate::filters::filter_data_context::FilterDataContext;
+use crate::filters::filter_data_context::{FilterDataContext, RequestContext};
 use crate::filters::flatbuffer_generated::fb;
 use crate::filters::network::{NetworkFilterMask, NetworkMatchable};
 use crate::flatbuffers::containers::flat_multimap::FlatMultiMapView;
 use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
 use crate::regex_manager::RegexManager;
-use crate::request::Request;
 use crate::sourcemap::FilterRuleDebugInfo;
 use crate::utils::{Hash, ShortHash, to_short_hash};
 
@@ -78,18 +77,19 @@ impl NetworkFilterList<'_> {
     /// will be excepted either way.
     pub fn check(
         &self,
-        request: &Request,
+        ctx: &RequestContext,
         regex_manager: &mut RegexManager,
     ) -> Option<CheckResult> {
         if self.is_empty() {
             return None;
         }
 
+        let request = ctx.request;
         let mut found = None;
         self.match_filters(
             &self.get_opt_domains_map(),
             request.source_hostname_hashes.as_deref().unwrap_or(&[]),
-            request,
+            ctx,
             regex_manager,
             |result| {
                 found = Some(result);
@@ -104,7 +104,7 @@ impl NetworkFilterList<'_> {
         self.match_filters(
             &self.get_opt_to_domains_map(),
             request.hostname_hashes.as_deref().unwrap_or(&[]),
-            request,
+            ctx,
             regex_manager,
             |result| {
                 found = Some(result);
@@ -120,7 +120,7 @@ impl NetworkFilterList<'_> {
         self.match_filters(
             &self.get_filter_map(),
             &request.request_tokens,
-            request,
+            ctx,
             regex_manager,
             |result| {
                 found = Some(result);
@@ -137,10 +137,11 @@ impl NetworkFilterList<'_> {
     /// each directive should be combined for the final result.
     pub fn check_all(
         &self,
-        request: &Request,
+        ctx: &RequestContext,
         regex_manager: &mut RegexManager,
     ) -> Vec<CheckResult> {
         let mut filters: Vec<CheckResult> = vec![];
+        let request = ctx.request;
 
         if self.is_empty() {
             return filters;
@@ -149,7 +150,7 @@ impl NetworkFilterList<'_> {
         self.match_filters(
             &self.get_opt_domains_map(),
             request.source_hostname_hashes.as_deref().unwrap_or(&[]),
-            request,
+            ctx,
             regex_manager,
             |result| {
                 filters.push(result);
@@ -160,7 +161,7 @@ impl NetworkFilterList<'_> {
         self.match_filters(
             &self.get_opt_to_domains_map(),
             request.hostname_hashes.as_deref().unwrap_or(&[]),
-            request,
+            ctx,
             regex_manager,
             |result| {
                 filters.push(result);
@@ -171,7 +172,7 @@ impl NetworkFilterList<'_> {
         self.match_filters(
             &self.get_filter_map(),
             &request.request_tokens,
-            request,
+            ctx,
             regex_manager,
             |result| {
                 filters.push(result);
@@ -188,7 +189,7 @@ impl NetworkFilterList<'_> {
         &self,
         filter_map: &FlatNetworkFilterMap<'_>,
         tokens: &[Hash],
-        request: &Request,
+        ctx: &RequestContext,
         regex_manager: &mut RegexManager,
         mut on_match: impl FnMut(CheckResult) -> bool,
     ) -> bool {
@@ -198,7 +199,7 @@ impl NetworkFilterList<'_> {
                     let filter = FlatNetworkFilter::new(&fb_filter, self.filter_data_context);
 
                     // if matched, also needs to be tagged with an active tag (or not tagged at all)
-                    if filter.matches(request, regex_manager)
+                    if filter.matches(ctx, regex_manager)
                         && on_match(CheckResult {
                             filter_mask: filter.mask,
                             modifier_option: filter.modifier_option(),

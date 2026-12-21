@@ -6,6 +6,7 @@ use flatbuffers::WIPOffset;
 
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::fb_network::NO_SOURCE_LINE_INFO;
+use crate::filters::filter_data_context::DomainId;
 use crate::filters::network::{FilterTokens, NetworkFilter};
 use crate::filters::token_selector::TokenSelector;
 use crate::utils::TokensBuffer;
@@ -74,9 +75,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         builder: &mut EngineFlatBuilder<'a>,
     ) -> WIPOffset<fb::NetworkFilter<'a>> {
         let opt_domains = network_filter.opt_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -84,9 +85,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_not_domains = network_filter.opt_not_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -94,9 +95,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_to_domains = network_filter.opt_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -104,9 +105,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_not_to_domains = network_filter.opt_not_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();

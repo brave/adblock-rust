@@ -462,38 +462,27 @@ mod match_tests {
     }
 
     fn check_options(filter: &NetworkFilter, request: &request::Request) -> bool {
-        let mut mapping = HashMap::new();
-        let opt_domains = filter.opt_domains.clone().map(|domains| {
-            domains
-                .iter()
-                .map(|domain| {
-                    mapping.insert(*domain, *domain as u32);
-                    *domain as u32
-                })
-                .collect::<Vec<u32>>()
-        });
-
-        let opt_not_domains = filter.opt_not_domains.clone().map(|domains| {
-            domains
-                .iter()
-                .map(|domain| {
-                    mapping.insert(*domain, *domain as u32);
-                    *domain as u32
-                })
-                .collect::<Vec<u32>>()
-        });
+        let to_ids = |domains: &Option<Vec<&str>>| {
+            domains.as_ref().map(|domains| {
+                let ids = domains.iter().map(|d| utils::fast_hash(d) as u32);
+                let mut ids: Vec<u32> = ids.collect();
+                ids.sort_unstable();
+                ids
+            })
+        };
+        let opt_domains = to_ids(&filter.opt_domains);
+        let opt_not_domains = to_ids(&filter.opt_not_domains);
+        let source_hashes = request.source_hostname_hashes.as_ref();
+        let source_ids: Option<Vec<u32>> =
+            source_hashes.map(|hashes| hashes.iter().map(|h| *h as u32).collect());
 
         super::super::check_options(filter.mask, request)
-            && super::super::check_included_domains_mapped(
-                opt_domains.as_deref(),
-                request.source_hostname_hashes.as_deref(),
-                &mapping,
-            )
-            && super::super::check_excluded_domains_mapped(
-                opt_not_domains.as_deref(),
-                request.source_hostname_hashes.as_deref(),
-                &mapping,
-            )
+            && super::super::check_included_domains_mapped(opt_domains.as_deref(), || {
+                source_ids.as_deref()
+            })
+            && super::super::check_excluded_domains_mapped(opt_not_domains.as_deref(), || {
+                source_ids.as_deref()
+            })
     }
 
     #[test]
@@ -662,10 +651,7 @@ mod match_tests {
         {
             let network_filter =
                 NetworkFilter::parse("foo$to=foo.com|net", true, Default::default()).unwrap();
-            assert_eq!(
-                network_filter.opt_to_domains,
-                Some(vec![utils::fast_hash("foo.com")])
-            );
+            assert_eq!(network_filter.opt_to_domains, Some(vec!["foo.com"]));
             let request =
                 request::Request::new("https://foo.com/foo", "https://example.com", "", "")
                     .unwrap();
