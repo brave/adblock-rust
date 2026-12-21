@@ -51,13 +51,15 @@ mod blocker_tests {
             "https://example.com",
             "script",
         );
-        Blocker::new(filters).get_replace_rules(&request)
+        Blocker::new(filters).get_replace_rules(&request, Default::default())
     }
     #[test]
     fn replace_rules_respect_request_scope() {
         let blocker =
             Blocker::new(["||example.com^$replace=/a/b/,xmlhttprequest,domain=example.org"]);
-        let rules = |url, source, kind| blocker.get_replace_rules(&request(url, source, kind));
+        let rules = |url, source, kind| {
+            blocker.get_replace_rules(&request(url, source, kind), Default::default())
+        };
         assert_eq!(
             rules(
                 "https://example.com/x",
@@ -93,7 +95,7 @@ mod blocker_tests {
         let count = |kind| {
             let request = request("https://example.com/", "https://example.com", kind);
             blocker
-                .get_replace_rules(&request)
+                .get_replace_rules(&request, Default::default())
                 .map_or(0, |rules| rules.len())
         };
         for kind in ["document", "sub_frame", "stylesheet", "xmlhttprequest"] {
@@ -109,7 +111,10 @@ mod blocker_tests {
     fn replace_rules_without_a_pattern_use_the_domain_and_catch_all_buckets() {
         let blocker = Blocker::new(["$replace=/a/b/,domain=example.org", "$replace=/c/d/"]);
         let rules = |source| {
-            blocker.get_replace_rules(&request("https://x.com/y", source, "xmlhttprequest"))
+            blocker.get_replace_rules(
+                &request("https://x.com/y", source, "xmlhttprequest"),
+                Default::default(),
+            )
         };
         assert_eq!(
             rules("https://example.org"),
@@ -176,7 +181,7 @@ mod blocker_tests {
         let blocker = Blocker::new(filters);
         assert!(blocker.check(&request, &Default::default()).should_block());
         assert_eq!(
-            blocker.get_replace_rules(&request),
+            blocker.get_replace_rules(&request, Default::default()),
             Some(vec![regex_rule("a", "b")])
         );
     }
@@ -206,7 +211,7 @@ mod blocker_tests {
         assert_eq!(result.rewritten_url, Some("https://example.com/".into()));
         assert!(!result.should_block());
         assert_eq!(
-            blocker.get_replace_rules(&request),
+            blocker.get_replace_rules(&request, Default::default()),
             Some(vec![regex_rule("a", "b")])
         );
     }
