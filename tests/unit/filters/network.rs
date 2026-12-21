@@ -630,6 +630,18 @@ mod parse_tests {
     }
 
     #[test]
+    fn rejects_csp_with_other_types() {
+        for options in ["~frame", "doc,image"] {
+            let rule = format!("||foo.com^${options},csp=default-src 'none'");
+            assert_eq!(
+                NetworkFilter::parse(&rule, true, Default::default()).err(),
+                Some(NetworkFilterError::CspWithContentType),
+                "{rule}"
+            );
+        }
+    }
+
+    #[test]
     fn parses_domain() {
         // parses domain
         {
