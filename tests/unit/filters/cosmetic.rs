@@ -1001,7 +1001,7 @@ mod util_tests {
     use super::super::*;
 
     #[test]
-    fn label_hashing() {
+    fn get_labels_from_hostname() {
         assert_eq!(
             get_labels("foo.bar.baz", 11, 11),
             vec!["baz", "bar.baz", "foo.bar.baz"]

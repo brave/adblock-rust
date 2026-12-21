@@ -224,7 +224,7 @@ impl CosmeticFilter {
 
         let mut any_unsupported = false;
         for (location_type, location) in Self::locations_before_sharp(line, sharp_index) {
-            let hash = if location.is_ascii() {
+            let location = if location.is_ascii() {
                 location.to_string()
             } else {
                 match idna::domain_to_ascii(location) {
@@ -233,10 +233,10 @@ impl CosmeticFilter {
                 }
             };
             match location_type {
-                CosmeticFilterLocationType::NotEntity => not_entities_vec.push(hash),
-                CosmeticFilterLocationType::NotHostname => not_hostnames_vec.push(hash),
-                CosmeticFilterLocationType::Entity => entities_vec.push(hash),
-                CosmeticFilterLocationType::Hostname => hostnames_vec.push(hash),
+                CosmeticFilterLocationType::NotEntity => not_entities_vec.push(location),
+                CosmeticFilterLocationType::NotHostname => not_hostnames_vec.push(location),
+                CosmeticFilterLocationType::Entity => entities_vec.push(location),
+                CosmeticFilterLocationType::Hostname => hostnames_vec.push(location),
                 CosmeticFilterLocationType::Unsupported => {
                     any_unsupported = true;
                 }
@@ -597,7 +597,7 @@ fn get_hostname_without_public_suffix<'a>(
 /// Given a hostname and the indices of an end position and the start of the domain, returns a
 /// `Vec` of all subdomains the hostname falls under, ordered from least to most specific.
 ///
-/// Check the `label_hashing` tests for examples.
+/// Check the `get_labels_from_hostname` tests for examples.
 fn get_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<&str> {
     let mut labels = vec![];
     if end == 0 {
