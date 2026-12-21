@@ -17,8 +17,6 @@ use crate::flatbuffers::containers::flat_serialize::{
     FlatBuilder, FlatSerialize, serialize_vec_opt,
 };
 
-use crate::utils::Hash;
-
 use std::collections::{HashMap, HashSet};
 
 use flatbuffers::WIPOffset;
@@ -70,10 +68,10 @@ pub(crate) struct CosmeticFilterCacheBuilder<'a> {
     complex_class_rules: HashMapBuilder<String, StringVector>,
     complex_id_rules: HashMapBuilder<String, StringVector>,
 
-    hostname_hide: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
-    hostname_inject_script: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
+    hostname_hide: FlatMultiMapBuilder<String, WIPOffset<&'a str>>,
+    hostname_inject_script: FlatMultiMapBuilder<String, WIPOffset<&'a str>>,
 
-    specific_rules: HashMap<Hash, HostnameRule<'a>>,
+    specific_rules: HashMap<String, HostnameRule<'a>>,
 }
 
 impl<'a> CosmeticFilterCacheBuilder<'a> {
@@ -159,42 +157,22 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
         let kind = if unhide { kind.negated() } else { kind };
 
         let tokens_to_insert = std::iter::empty()
-            .chain(
-                rule.hostnames
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|s| crate::utils::fast_hash(&s)),
-            )
-            .chain(
-                rule.entities
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|s| crate::utils::fast_hash(&s)),
-            );
+            .chain(rule.hostnames.unwrap_or_default())
+            .chain(rule.entities.unwrap_or_default());
 
         self.store_hostname_filter(tokens_to_insert, &kind, builder);
 
         let negated = kind.negated();
         let tokens_to_insert_negated = std::iter::empty()
-            .chain(
-                rule.not_hostnames
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|s| crate::utils::fast_hash(&s)),
-            )
-            .chain(
-                rule.not_entities
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|s| crate::utils::fast_hash(&s)),
-            );
+            .chain(rule.not_hostnames.unwrap_or_default())
+            .chain(rule.not_entities.unwrap_or_default());
 
         self.store_hostname_filter(tokens_to_insert_negated, &negated, builder);
     }
 
     fn store_hostname_filter(
         &mut self,
-        tokens: impl IntoIterator<Item = Hash>,
+        tokens: impl IntoIterator<Item = String>,
         kind: &SpecificFilterType,
         builder: &mut EngineFlatBuilder<'a>,
     ) {

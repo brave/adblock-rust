@@ -106,22 +106,23 @@ table CosmeticFilters {
   complex_id_rules_values: [StringVector] (required);
 
   /// Simple hostname-specific hide rules, e.g. `example.com##.ad`.
-  /// Stored as a multi-map `hostname_hash` => `selector`.
+  /// Stored as a multi-map `hostname` => `selector`.
   /// Doesn't belong to HostnameSpecificRules for performance reasons.
-  hostname_hide_index: [uint64] (required);
+  hostname_hide_index: [string] (required);
   hostname_hide_values: [string] (required);
 
   /// Rules with a scriptlet to inject along with any arguments, e.g.
   /// `example.com##+js(acis, Number.isNan)`.
-  /// Stored as a multi-map `hostname_hash` => `script_plus_permission_byte`
+  /// Stored as a multi-map `hostname` => `script_plus_permission_byte`
   /// The content is the contents of the `+js(...)` syntax construct plus
   /// last byte stores permission to save memory.
   /// Doesn't belong to HostnameSpecificRules for performance reasons.
-  hostname_inject_script_index: [uint64] (required);
+  hostname_inject_script_index: [string] (required);
   hostname_inject_script_values: [string] (required);
 
-  /// A map to store the other host-specific cosmetic rules.
-  hostname_index: [uint64] (required);
+  /// A map `hostname` => `HostnameSpecificRules` to store the other
+  /// host-specific cosmetic rules.
+  hostname_index: [string] (required);
   hostname_values: [HostnameSpecificRules] (required);
 }
 
