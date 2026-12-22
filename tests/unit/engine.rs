@@ -1010,6 +1010,38 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
         Request::new(url, source, request_type, "").unwrap()
     }
 
+    /// Empty `$domain=` entries match no source and don't affect the other domains.
+    #[test]
+    fn empty_domain_option_entries_are_ignored() {
+        let engine = Engine::new_with_list_text(
+            [
+                "||included.example^$domain=|foo.com",
+                "||excluded.example^$domain=~|~bar.com",
+                "||only-empty.example^$domain=",
+            ]
+            .join("\n"),
+        );
+        let is_blocked = |url: &str, source: &str| {
+            engine
+                .check_network_request(&to_req(url, source, "script"))
+                .should_block()
+        };
+
+        assert!(is_blocked("https://included.example/", "https://foo.com"));
+        assert!(!is_blocked("https://included.example/", "https://bar.com"));
+        assert!(!is_blocked("https://included.example/", ""));
+
+        assert!(is_blocked("https://excluded.example/", "https://foo.com"));
+        assert!(!is_blocked("https://excluded.example/", "https://bar.com"));
+        assert!(is_blocked("https://excluded.example/", ""));
+
+        assert!(!is_blocked(
+            "https://only-empty.example/",
+            "https://foo.com"
+        ));
+        assert!(!is_blocked("https://only-empty.example/", ""));
+    }
+
     /// Exclude-only `$to=~` narrowed by `$from=`, taken from `data/brave/brave-main-list.txt`.
     #[test]
     fn to_option_exclude_with_from_real_world_rules() {
