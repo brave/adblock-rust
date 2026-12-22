@@ -6,6 +6,7 @@ use flatbuffers::WIPOffset;
 
 use crate::filters::fb_builder::EngineFlatBuilder;
 use crate::filters::fb_network::NO_SOURCE_LINE_INFO;
+use crate::filters::filter_data_context::DomainId;
 use crate::filters::network::{FilterTokens, NetworkFilter};
 use crate::filters::token_selector::TokenSelector;
 use crate::utils::TokensBuffer;
@@ -26,7 +27,6 @@ pub(crate) enum NetworkFilterListId {
     RemoveParam = 4,
     Filters = 5,
     GenericHide = 6,
-    TaggedFiltersAll = 7,
     Size = 8,
 }
 
@@ -75,9 +75,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         builder: &mut EngineFlatBuilder<'a>,
     ) -> WIPOffset<fb::NetworkFilter<'a>> {
         let opt_domains = network_filter.opt_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -85,9 +85,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_not_domains = network_filter.opt_not_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -95,9 +95,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_to_domains = network_filter.opt_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -105,9 +105,9 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
         });
 
         let opt_not_to_domains = network_filter.opt_not_to_domains.as_ref().map(|v| {
-            let mut o: Vec<u32> = v
+            let mut o: Vec<DomainId> = v
                 .iter()
-                .map(|x| builder.get_or_insert_unique_domain_hash(x))
+                .map(|x| builder.get_or_insert_unique_domain(x))
                 .collect();
             o.sort_unstable();
             o.dedup();
@@ -122,8 +122,6 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
             .hostname
             .as_ref()
             .map(|s| builder.create_string(s.as_ref()));
-
-        let tag = network_filter.tag.map(|s| builder.create_string(s));
 
         let mut filter_iter = network_filter.filter.iter();
         let filter_count = filter_iter.len();
@@ -160,7 +158,6 @@ impl<'a, 'f> FlatSerialize<'a, EngineFlatBuilder<'a>>
                 opt_to_domains,
                 opt_not_to_domains,
                 hostname,
-                tag,
                 raw_line,
                 source_index: debug_data.source_index,
                 line_number: debug_data.line_number,
@@ -306,9 +303,6 @@ impl<'a, 'f> NetworkRulesBuilder<'a, 'f> {
             FilterId::Exceptions
         } else if filter.is_important() {
             FilterId::Importants
-        } else if filter.tag.is_some() && !filter.is_redirect() {
-            // `tag` + `redirect` is unsupported for now.
-            FilterId::TaggedFiltersAll
         } else if (filter.is_redirect() && filter.also_block_redirect()) || !filter.is_redirect() {
             FilterId::Filters
         } else {

@@ -6,11 +6,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::resources::PermissionMask;
-use crate::utils::Hash;
 
 use css_validation::{is_valid_css_style, validate_css_selector};
 
 #[derive(Debug, Error, PartialEq)]
+#[non_exhaustive]
 pub enum CosmeticFilterError {
     #[error("punycode error")]
     PunycodeError,
@@ -117,11 +117,11 @@ bitflags::bitflags! {
 /// Struct representing a parsed cosmetic filter rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CosmeticFilter {
-    pub entities: Option<Vec<Hash>>,
-    pub hostnames: Option<Vec<Hash>>,
+    pub entities: Option<Vec<String>>,
+    pub hostnames: Option<Vec<String>>,
     pub mask: CosmeticFilterMask,
-    pub not_entities: Option<Vec<Hash>>,
-    pub not_hostnames: Option<Vec<Hash>>,
+    pub not_entities: Option<Vec<String>>,
+    pub not_hostnames: Option<Vec<String>>,
     pub raw_line: Option<Box<String>>,
     pub selector: Vec<CosmeticFilterOperator>,
     pub action: Option<CosmeticFilterAction>,
@@ -154,18 +154,18 @@ pub(crate) enum CosmeticFilterLocationType {
     Unsupported,
 }
 
-/// Contains hashes of all of the comma separated location items that were populated before the
+/// Contains all of the comma separated location items that were populated before the
 /// hash separator in a cosmetic filter rule.
 #[derive(Default)]
 struct CosmeticFilterLocations {
     /// Locations of the form `entity.*`
-    entities: Option<Vec<Hash>>,
+    entities: Option<Vec<String>>,
     /// Locations of the form `~entity.*`
-    not_entities: Option<Vec<Hash>>,
+    not_entities: Option<Vec<String>>,
     /// Locations of the form `hostname`
-    hostnames: Option<Vec<Hash>>,
+    hostnames: Option<Vec<String>>,
     /// Locations of the form `~hostname`
-    not_hostnames: Option<Vec<Hash>>,
+    not_hostnames: Option<Vec<String>>,
 }
 
 impl CosmeticFilter {
@@ -203,7 +203,7 @@ impl CosmeticFilter {
 
     /// Parses the contents of a cosmetic filter rule up to the `##` or `#@#` separator.
     ///
-    /// On success, returns hashes of all the comma separated location items that were populated in
+    /// On success, returns all the comma separated location items that were populated in
     /// the rule.
     ///
     /// This should only be called if `sharp_index` is greater than 0, in which case all four are
@@ -224,19 +224,19 @@ impl CosmeticFilter {
 
         let mut any_unsupported = false;
         for (location_type, location) in Self::locations_before_sharp(line, sharp_index) {
-            let hash = if location.is_ascii() {
-                crate::utils::fast_hash(location)
+            let location = if location.is_ascii() {
+                location.to_string()
             } else {
                 match idna::domain_to_ascii(location) {
-                    Ok(x) if !x.is_empty() => crate::utils::fast_hash(&x),
+                    Ok(x) if !x.is_empty() => x,
                     _ => return Err(CosmeticFilterError::PunycodeError),
                 }
             };
             match location_type {
-                CosmeticFilterLocationType::NotEntity => not_entities_vec.push(hash),
-                CosmeticFilterLocationType::NotHostname => not_hostnames_vec.push(hash),
-                CosmeticFilterLocationType::Entity => entities_vec.push(hash),
-                CosmeticFilterLocationType::Hostname => hostnames_vec.push(hash),
+                CosmeticFilterLocationType::NotEntity => not_entities_vec.push(location),
+                CosmeticFilterLocationType::NotHostname => not_hostnames_vec.push(location),
+                CosmeticFilterLocationType::Entity => entities_vec.push(location),
+                CosmeticFilterLocationType::Hostname => hostnames_vec.push(location),
                 CosmeticFilterLocationType::Unsupported => {
                     any_unsupported = true;
                 }
@@ -595,49 +595,46 @@ fn get_hostname_without_public_suffix<'a>(
 }
 
 /// Given a hostname and the indices of an end position and the start of the domain, returns a
-/// `Vec` of hashes of all subdomains the hostname falls under, ordered from least to most
-/// specific.
+/// `Vec` of all subdomains the hostname falls under, ordered from least to most specific.
 ///
-/// Check the `label_hashing` tests for examples.
-fn get_hashes_from_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<Hash> {
-    let mut hashes = vec![];
+/// Check the `get_labels_from_hostname` tests for examples.
+fn get_labels(hostname: &str, end: usize, start_of_domain: usize) -> Vec<&str> {
+    let mut labels = vec![];
     if end == 0 {
-        return hashes;
+        return labels;
     }
     let mut dot_ptr = start_of_domain;
 
     while let Some(dot_index) = find_char_reverse(b'.', &hostname.as_bytes()[..dot_ptr]) {
         dot_ptr = dot_index;
-        hashes.push(crate::utils::fast_hash(&hostname[dot_ptr + 1..end]));
+        labels.push(&hostname[dot_ptr + 1..end]);
     }
 
-    hashes.push(crate::utils::fast_hash(&hostname[..end]));
+    labels.push(&hostname[..end]);
 
-    hashes
+    labels
 }
 
-/// Returns a `Vec` of the hashes of all segments of `hostname` that may match an
-/// entity-constrained rule.
-pub(crate) fn get_entity_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
+/// Returns a `Vec` of all segments of `hostname` that may match an entity-constrained rule.
+pub(crate) fn get_entity_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
     if let Some((hostname_without_public_suffix, public_suffix)) =
         get_hostname_without_public_suffix(hostname, domain)
     {
-        let mut hashes = get_hashes_from_labels(
+        let mut labels = get_labels(
             hostname_without_public_suffix,
             hostname_without_public_suffix.len(),
             hostname_without_public_suffix.len(),
         );
-        hashes.push(crate::utils::fast_hash(public_suffix));
-        hashes
+        labels.push(public_suffix);
+        labels
     } else {
         vec![]
     }
 }
 
-/// Returns a `Vec` of the hashes of all segments of `hostname` that may match a
-/// hostname-constrained rule.
-pub(crate) fn get_hostname_hashes_from_labels(hostname: &str, domain: &str) -> Vec<Hash> {
-    get_hashes_from_labels(hostname, hostname.len(), hostname.len() - domain.len())
+/// Returns a `Vec` of all segments of `hostname` that may match a hostname-constrained rule.
+pub(crate) fn get_hostname_labels<'a>(hostname: &'a str, domain: &str) -> Vec<&'a str> {
+    get_labels(hostname, hostname.len(), hostname.len() - domain.len())
 }
 
 #[cfg(not(feature = "css-validation"))]

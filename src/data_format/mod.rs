@@ -22,7 +22,7 @@ const ADBLOCK_RUST_DAT_MAGIC: [u8; 4] = [0xd1, 0xd9, 0x3a, 0xaf];
 
 /// The version of the data format.
 /// If the data format version is incremented, the data is considered as incompatible.
-const ADBLOCK_RUST_DAT_VERSION: u8 = 10;
+const ADBLOCK_RUST_DAT_VERSION: u8 = 11;
 
 /// Offset of the 8-byte seahash checksum within the serialized header.
 const HASH_OFFSET: usize = ADBLOCK_RUST_DAT_MAGIC.len() + 1 + 3;
@@ -47,6 +47,7 @@ pub(crate) const HEADER_PREFIX_LENGTH: usize = PKG_VERSION_OFFSET + ADBLOCK_RUST
 const _: () = assert!(HEADER_PREFIX_LENGTH.is_multiple_of(MIN_ALIGNMENT));
 
 /// Failure cases for deserialization of the [crate::Engine].
+#[non_exhaustive]
 #[derive(Error, Debug, PartialEq)]
 pub enum DeserializationError {
     /// The serialized buffer is missing the expected header bytes, including a fixed 4-byte

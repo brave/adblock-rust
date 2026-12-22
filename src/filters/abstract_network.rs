@@ -73,7 +73,6 @@ pub(crate) enum NetworkFilterOption<'a> {
     MatchCase,
     ThirdParty(bool),
     FirstParty(bool),
-    Tag(&'a str),
     Redirect(&'a str),
     RedirectRule(&'a str),
     Csp(Option<&'a str>),
@@ -88,6 +87,7 @@ pub(crate) enum NetworkFilterOption<'a> {
     Script(bool),
     Stylesheet(bool),
     Subdocument(bool),
+    Popup(bool),
     XmlHttpRequest(bool),
     Websocket(bool),
     Font(bool),
@@ -108,6 +108,7 @@ impl NetworkFilterOption<'_> {
                 | Self::Script(..)
                 | Self::Stylesheet(..)
                 | Self::Subdocument(..)
+                | Self::Popup(..)
                 | Self::XmlHttpRequest(..)
                 | Self::Websocket(..)
                 | Self::Font(..)
@@ -217,8 +218,6 @@ fn parse_filter_options<'a>(
             ("match-case", false) => NetworkFilterOption::MatchCase,
             ("third-party", negated) | ("3p", negated) => NetworkFilterOption::ThirdParty(!negated),
             ("first-party", negated) | ("1p", negated) => NetworkFilterOption::FirstParty(!negated),
-            ("tag", true) => return Err(NetworkFilterError::NegatedTag),
-            ("tag", false) => NetworkFilterOption::Tag(value),
             // `rewrite` is the ABP-syntax alias for `redirect`. The `abp-resource:`-prefixed
             // values it uses are shipped by uBO as aliases of the corresponding redirect
             // resources, so no further translation is needed here.
@@ -276,6 +275,7 @@ fn parse_filter_options<'a>(
                 NetworkFilterOption::XmlHttpRequest(!negated)
             }
             ("websocket", negated) => NetworkFilterOption::Websocket(!negated),
+            ("popup", negated) => NetworkFilterOption::Popup(!negated),
             ("font", negated) => NetworkFilterOption::Font(!negated),
             ("all", true) => return Err(NetworkFilterError::NegatedAll),
             ("all", false) => NetworkFilterOption::All,

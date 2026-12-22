@@ -16,6 +16,7 @@ use crate::filters::abstract_network::{
     AbstractNetworkFilter, HttpMethod, NetworkFilterLeftAnchor, NetworkFilterOption,
     NetworkFilterRightAnchor,
 };
+use crate::filters::filter_data_context::RequestContext;
 use crate::lists::ParseOptions;
 use crate::regex_manager::RegexManager;
 use crate::request;
@@ -57,8 +58,6 @@ pub enum NetworkFilterError {
     NegatedExplicitCancel,
     #[error("negated redirection")]
     NegatedRedirection,
-    #[error("negated tag")]
-    NegatedTag,
     #[error("negated generichide")]
     NegatedGenericHide,
     #[error("negated document")]
@@ -127,6 +126,8 @@ bitflags::bitflags! {
         const FIRST_PARTY = 1 << 17;
         // Full document rules are not implied by negated types.
         const FROM_DOCUMENT = 1 << 29;
+        // Kept out of the aggregate masks below so untyped rules don't match popups.
+        const FROM_POPUP = 1 << 23;
 
         // Kind of pattern
         const IS_REGEX = 1 << 18;
@@ -162,9 +163,14 @@ bitflags::bitflags! {
             Self::FROM_XMLHTTPREQUEST.bits();
 
         // Includes all remaining types, not implied by any negated types.
-        // TODO Could also include popup, inline-font, inline-script
+        // TODO Could also include inline-font, inline-script
         const FROM_ALL_TYPES = Self::FROM_NETWORK_TYPES.bits() |
             Self::FROM_DOCUMENT.bits();
+
+        // FROM_ALL_TYPES plus popups, used for `$all`.
+        // This is needed because `||example.com^` doesn't block popups, but `||example.com^$all` does.
+        const FROM_EXPLICIT_ALL_TYPES = Self::FROM_ALL_TYPES.bits() |
+            Self::FROM_POPUP.bits();
 
         // Unless filter specifies otherwise, all these options are set by default
         const DEFAULT_OPTIONS = Self::FROM_NETWORK_TYPES.bits() |
@@ -265,15 +271,7 @@ pub trait NetworkFilterMaskHelper {
 
     #[inline]
     fn check_cpt_allowed(&self, cpt: &request::RequestType) -> bool {
-        match NetworkFilterMask::from(cpt) {
-            // TODO this is not ideal, but required to allow regexed exception rules without an
-            // explicit `$document` option to apply uBO-style.
-            // See also: https://github.com/uBlockOrigin/uBlock-issues/issues/1501
-            NetworkFilterMask::FROM_DOCUMENT => {
-                self.has_flag(NetworkFilterMask::FROM_DOCUMENT) || self.is_exception()
-            }
-            mask => self.has_flag(mask),
-        }
+        self.has_flag(NetworkFilterMask::from(cpt))
     }
 }
 
@@ -307,7 +305,6 @@ impl From<&request::RequestType> for NetworkFilterMask {
             request::RequestType::Beacon => NetworkFilterMask::FROM_PING,
             request::RequestType::Csp => NetworkFilterMask::UNMATCHED,
             request::RequestType::Document => NetworkFilterMask::FROM_DOCUMENT,
-            request::RequestType::Dtd => NetworkFilterMask::FROM_OTHER,
             request::RequestType::Fetch => NetworkFilterMask::FROM_OTHER,
             request::RequestType::Font => NetworkFilterMask::FROM_FONT,
             request::RequestType::Image => NetworkFilterMask::FROM_IMAGE,
@@ -315,11 +312,11 @@ impl From<&request::RequestType> for NetworkFilterMask {
             request::RequestType::Object => NetworkFilterMask::FROM_OBJECT,
             request::RequestType::Other => NetworkFilterMask::FROM_OTHER,
             request::RequestType::Ping => NetworkFilterMask::FROM_PING,
+            request::RequestType::Popup => NetworkFilterMask::FROM_POPUP,
             request::RequestType::Script => NetworkFilterMask::FROM_SCRIPT,
             request::RequestType::Stylesheet => NetworkFilterMask::FROM_STYLESHEET,
             request::RequestType::Subdocument => NetworkFilterMask::FROM_SUBDOCUMENT,
             request::RequestType::Websocket => NetworkFilterMask::FROM_WEBSOCKET,
-            request::RequestType::Xlst => NetworkFilterMask::FROM_OTHER,
             request::RequestType::Xmlhttprequest => NetworkFilterMask::FROM_XMLHTTPREQUEST,
         }
     }
@@ -410,10 +407,14 @@ pub struct NetworkFilter<'a> {
     pub mask: NetworkFilterMask,
     pub features_mask: NetworkFilterFeaturesMask,
     pub filter: FilterPart<'a>,
-    pub opt_domains: Option<Vec<Hash>>,
-    pub opt_not_domains: Option<Vec<Hash>>,
-    pub opt_to_domains: Option<Vec<Hash>>,
-    pub opt_not_to_domains: Option<Vec<Hash>>,
+    #[serde(borrow)]
+    pub opt_domains: Option<Vec<&'a str>>,
+    #[serde(borrow)]
+    pub opt_not_domains: Option<Vec<&'a str>>,
+    #[serde(borrow)]
+    pub opt_to_domains: Option<Vec<&'a str>>,
+    #[serde(borrow)]
+    pub opt_not_to_domains: Option<Vec<&'a str>>,
     /// `true` when all positive `$to=` destinations are too common (single-label, e.g. `com`) to
     /// be used as an index key. Such filters are only kept if they can be indexed by something
     /// else (see `NetworkFilterListBuilder::add_filter`).
@@ -423,7 +424,6 @@ pub struct NetworkFilter<'a> {
     /// supported per-rule.
     pub modifier_option: Option<&'a str>,
     pub hostname: Option<Cow<'a, str>>,
-    pub(crate) tag: Option<&'a str>,
 
     pub raw_line: Option<Cow<'a, str>>,
 
@@ -486,24 +486,23 @@ fn decode_hostname<'a>(host: &'a [u8]) -> Result<Cow<'a, str>, NetworkFilterErro
         .map_err(|_| NetworkFilterError::PunycodeError)
 }
 
-fn hash_pipe_delimited_domains(
-    domains: Vec<(bool, &str)>,
-    opt_domains: &mut Option<Vec<Hash>>,
-    opt_not_domains: &mut Option<Vec<Hash>>,
+fn collect_pipe_delimited_domains<'a>(
+    domains: Vec<(bool, &'a str)>,
+    opt_domains: &mut Option<Vec<&'a str>>,
+    opt_not_domains: &mut Option<Vec<&'a str>>,
 ) {
-    let mut opt_domains_array: Vec<Hash> = vec![];
-    let mut opt_not_domains_array: Vec<Hash> = vec![];
+    let mut opt_domains_array: Vec<&'a str> = vec![];
+    let mut opt_not_domains_array: Vec<&'a str> = vec![];
 
     for (enabled, domain) in domains {
-        let domain_hash = utils::fast_hash(domain);
         if !enabled {
-            opt_not_domains_array.push(domain_hash);
+            opt_not_domains_array.push(domain);
         } else {
-            opt_domains_array.push(domain_hash);
+            opt_domains_array.push(domain);
         }
     }
 
-    finish_hashed_domains(
+    finish_domains(
         opt_domains_array,
         opt_not_domains_array,
         opt_domains,
@@ -511,7 +510,7 @@ fn hash_pipe_delimited_domains(
     );
 }
 
-/// Hashes `$to=` domains.
+/// Collects `$to=` domains.
 ///
 /// Single-label positives (`com`, `net`, …) are too common to use as index keys:
 /// - If any specific positive exists, broad positives are dropped entirely (they are not
@@ -521,32 +520,31 @@ fn hash_pipe_delimited_domains(
 ///   `$domain=`/`$from=`).
 ///
 /// Returns `true` when the stored positives are only broad single-label destinations.
-fn hash_pipe_delimited_to_domains(
-    domains: Vec<(bool, &str)>,
-    opt_domains: &mut Option<Vec<Hash>>,
-    opt_not_domains: &mut Option<Vec<Hash>>,
+fn collect_pipe_delimited_to_domains<'a>(
+    domains: Vec<(bool, &'a str)>,
+    opt_domains: &mut Option<Vec<&'a str>>,
+    opt_not_domains: &mut Option<Vec<&'a str>>,
 ) -> bool {
-    let mut specific: Vec<Hash> = vec![];
-    let mut broad: Vec<Hash> = vec![];
-    let mut opt_not_domains_array: Vec<Hash> = vec![];
+    let mut specific: Vec<&'a str> = vec![];
+    let mut broad: Vec<&'a str> = vec![];
+    let mut opt_not_domains_array: Vec<&'a str> = vec![];
 
     for (enabled, domain) in domains {
         if !enabled {
-            opt_not_domains_array.push(utils::fast_hash(domain));
+            opt_not_domains_array.push(domain);
             continue;
         }
-        let domain_hash = utils::fast_hash(domain);
         if is_broad_to_domain(domain) {
-            broad.push(domain_hash);
+            broad.push(domain);
         } else {
-            specific.push(domain_hash);
+            specific.push(domain);
         }
     }
 
     let only_broad = specific.is_empty() && !broad.is_empty();
     let opt_domains_array = if specific.is_empty() { broad } else { specific };
 
-    finish_hashed_domains(
+    finish_domains(
         opt_domains_array,
         opt_not_domains_array,
         opt_domains,
@@ -559,11 +557,11 @@ fn is_broad_to_domain(domain: &str) -> bool {
     crate::url_parser::is_public_suffix(domain)
 }
 
-fn finish_hashed_domains(
-    mut opt_domains_array: Vec<Hash>,
-    mut opt_not_domains_array: Vec<Hash>,
-    opt_domains: &mut Option<Vec<Hash>>,
-    opt_not_domains: &mut Option<Vec<Hash>>,
+fn finish_domains<'a>(
+    mut opt_domains_array: Vec<&'a str>,
+    mut opt_not_domains_array: Vec<&'a str>,
+    opt_domains: &mut Option<Vec<&'a str>>,
+    opt_not_domains: &mut Option<Vec<&'a str>>,
 ) {
     if !opt_domains_array.is_empty() {
         opt_domains_array.sort_unstable();
@@ -603,14 +601,13 @@ impl<'a> NetworkFilter<'a> {
 
         let mut hostname: Option<&'a [u8]> = None;
 
-        let mut opt_domains: Option<Vec<Hash>> = None;
-        let mut opt_not_domains: Option<Vec<Hash>> = None;
-        let mut opt_to_domains: Option<Vec<Hash>> = None;
-        let mut opt_not_to_domains: Option<Vec<Hash>> = None;
+        let mut opt_domains: Option<Vec<&'a str>> = None;
+        let mut opt_not_domains: Option<Vec<&'a str>> = None;
+        let mut opt_to_domains: Option<Vec<&'a str>> = None;
+        let mut opt_not_to_domains: Option<Vec<&'a str>> = None;
         let mut to_only_broad = false;
 
         let mut modifier_option: Option<&'a str> = None;
-        let mut tag: Option<&'a str> = None;
 
         if parsed.exception {
             mask.set(NetworkFilterMask::IS_EXCEPTION, true);
@@ -642,14 +639,14 @@ impl<'a> NetworkFilter<'a> {
             options.into_iter().for_each(|option| {
                 match option {
                     NetworkFilterOption::Domain(domains) => {
-                        hash_pipe_delimited_domains(
+                        collect_pipe_delimited_domains(
                             domains,
                             &mut opt_domains,
                             &mut opt_not_domains,
                         );
                     }
                     NetworkFilterOption::To(domains) => {
-                        to_only_broad = hash_pipe_delimited_to_domains(
+                        to_only_broad = collect_pipe_delimited_to_domains(
                             domains,
                             &mut opt_to_domains,
                             &mut opt_not_to_domains,
@@ -670,7 +667,6 @@ impl<'a> NetworkFilter<'a> {
                     | NetworkFilterOption::FirstParty(false) => {
                         mask.set(NetworkFilterMask::FIRST_PARTY, false)
                     }
-                    NetworkFilterOption::Tag(value) => tag = Some(value),
                     NetworkFilterOption::Redirect(value) => {
                         features_mask.set(NetworkFilterFeaturesMask::IS_REDIRECT, true);
                         features_mask.set(NetworkFilterFeaturesMask::ALSO_BLOCK_REDIRECT, true);
@@ -721,7 +717,8 @@ impl<'a> NetworkFilter<'a> {
                         apply_content_type!(FROM_WEBSOCKET, enabled)
                     }
                     NetworkFilterOption::Font(enabled) => apply_content_type!(FROM_FONT, enabled),
-                    NetworkFilterOption::All => apply_content_type!(FROM_ALL_TYPES, true),
+                    NetworkFilterOption::Popup(enabled) => apply_content_type!(FROM_POPUP, enabled),
+                    NetworkFilterOption::All => apply_content_type!(FROM_EXPLICIT_ALL_TYPES, true),
                     NetworkFilterOption::Method(methods) => {
                         for (enabled, method) in methods {
                             match method {
@@ -748,7 +745,7 @@ impl<'a> NetworkFilter<'a> {
             mask |= NetworkFilterMask::FROM_NETWORK_TYPES;
         }
         // If no positive types were set, then the filter should apply to all network types.
-        if (cpt_mask_positive & NetworkFilterMask::FROM_ALL_TYPES).is_empty() {
+        if (cpt_mask_positive & NetworkFilterMask::FROM_EXPLICIT_ALL_TYPES).is_empty() {
             // Removeparam is again a special case.
             if features_mask.contains(NetworkFilterFeaturesMask::IS_REMOVEPARAM) {
                 mask |= NetworkFilterMask::FROM_DOCUMENT
@@ -933,8 +930,8 @@ impl<'a> NetworkFilter<'a> {
         // filter, which isn't saved in Brave unless running with filter lists compiled in "debug"
         // mode. Instead, we apply the implicit document matching more strictly, only for hostname
         // filters of the form `||example.com^`.
-        if (cpt_mask_positive & NetworkFilterMask::FROM_ALL_TYPES).is_empty()
-            && (cpt_mask_negative & NetworkFilterMask::FROM_ALL_TYPES).is_empty()
+        if (cpt_mask_positive & NetworkFilterMask::FROM_EXPLICIT_ALL_TYPES).is_empty()
+            && (cpt_mask_negative & NetworkFilterMask::FROM_EXPLICIT_ALL_TYPES).is_empty()
             && mask.contains(NetworkFilterMask::IS_HOSTNAME_ANCHOR)
             && mask.contains(NetworkFilterMask::IS_RIGHT_ANCHOR)
             && !end_url_anchor
@@ -944,6 +941,17 @@ impl<'a> NetworkFilter<'a> {
         }
         // Finally, apply any explicitly negated request types
         mask &= !cpt_mask_negative;
+
+        // TODO this is not ideal, but required to allow regexed exception rules without an
+        // explicit `$document` option to apply uBO-style.
+        // See also: https://github.com/uBlockOrigin/uBlock-issues/issues/1501
+        // Exceptions that only name popup, or negate it, are left out.
+        if parsed.exception
+            && mask.intersects(NetworkFilterMask::FROM_NETWORK_TYPES)
+            && !cpt_mask_negative.contains(NetworkFilterMask::FROM_POPUP)
+        {
+            mask |= NetworkFilterMask::FROM_DOCUMENT;
+        }
 
         if !method_mask_positive.is_empty() || !method_mask_negative.is_empty() {
             mask |= method_mask_positive;
@@ -980,7 +988,6 @@ impl<'a> NetworkFilter<'a> {
             opt_to_domains,
             opt_not_to_domains,
             to_only_broad,
-            tag,
             raw_line: if debug {
                 Some(Cow::Borrowed(line))
             } else {
@@ -1036,7 +1043,6 @@ impl<'a> NetworkFilter<'a> {
             opt_to_domains: None,
             opt_not_to_domains: None,
             to_only_broad: false,
-            tag: None,
             raw_line: if debug { Some(Cow::Owned(rule)) } else { None },
             modifier_option: None,
             id,
@@ -1068,7 +1074,7 @@ impl<'a> NetworkFilter<'a> {
             && let Some(domains) = self.opt_domains.as_ref()
             && let [domain] = domains.as_slice()
         {
-            tokens_buffer.push(*domain);
+            tokens_buffer.push(utils::fast_hash(domain));
             return FilterTokens::OptDomains;
         }
 
@@ -1125,7 +1131,7 @@ impl<'a> NetworkFilter<'a> {
             {
                 let cap = tokens_buffer.remaining_capacity();
                 if opt_domains.len() <= cap {
-                    tokens_buffer.extend(opt_domains.iter().copied());
+                    tokens_buffer.extend(opt_domains.iter().map(|d| utils::fast_hash(d)));
                     return FilterTokens::OptDomains;
                 }
                 // Too many domains to bucket individually; fall back to the catch-all
@@ -1135,7 +1141,7 @@ impl<'a> NetworkFilter<'a> {
             {
                 let cap = tokens_buffer.remaining_capacity();
                 if opt_to_domains.len() <= cap {
-                    tokens_buffer.extend(opt_to_domains.iter().copied());
+                    tokens_buffer.extend(opt_to_domains.iter().map(|d| utils::fast_hash(d)));
                     return FilterTokens::OptToDomains;
                 }
             }
@@ -1217,7 +1223,7 @@ impl fmt::Display for NetworkFilter<'_> {
 }
 
 pub(crate) trait NetworkMatchable {
-    fn matches(&self, request: &request::Request, regex_manager: &mut RegexManager) -> bool;
+    fn matches(&self, ctx: &RequestContext, regex_manager: &mut RegexManager) -> bool;
 }
 
 // ---------------------------------------------------------------------------
@@ -1237,10 +1243,10 @@ fn compute_filter_id(
     features_mask: NetworkFilterFeaturesMask,
     filter: &FilterPart<'_>,
     hostname: Option<&str>,
-    opt_domains: Option<&Vec<Hash>>,
-    opt_not_domains: Option<&Vec<Hash>>,
-    opt_to_domains: Option<&Vec<Hash>>,
-    opt_to_not_domains: Option<&Vec<Hash>>,
+    opt_domains: Option<&Vec<&str>>,
+    opt_not_domains: Option<&Vec<&str>>,
+    opt_to_domains: Option<&Vec<&str>>,
+    opt_to_not_domains: Option<&Vec<&str>>,
 ) -> Hash {
     let mut hasher = FxHasher::default();
 
@@ -1267,7 +1273,7 @@ fn compute_filter_id(
             hasher.write_u64(tag);
             hasher.write_usize(domains.len());
             for d in domains {
-                hasher.write_u64(*d);
+                write_str_to_hasher(&mut hasher, d);
             }
         }
     }

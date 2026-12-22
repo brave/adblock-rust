@@ -12,12 +12,14 @@ use crate::filters::filter_data_context::{FilterDataContext, FilterDataContextRe
 use crate::filters::flatbuffer_generated::fb;
 use crate::flatbuffers::containers::flat_serialize::{FlatBuilder, FlatSerialize};
 use crate::flatbuffers::unsafe_tools::{BytesOwner, VerifiedFlatbufferMemory};
-use crate::lists::{FilterSet, ParseOptions, ParsedLine, parse_filter};
-use crate::regex_manager::RegexManagerDiscardPolicy;
+use crate::lists::{FilterParseError, FilterSet, ParseOptions, ParsedLine, parse_filter};
 use crate::request::Request;
 use crate::resources::{Resource, ResourceStorage, ResourceStorageBackend};
 
 pub use crate::data_format::DeserializationError;
+pub use crate::regex_manager::RegexDiscardPolicy;
+#[cfg(feature = "debug-info")]
+pub use crate::regex_manager::{RegexDebugEntry, RegexDebugInfo};
 
 use crate::filters::{cosmetic::CosmeticFilter, network::NetworkFilter};
 
@@ -73,7 +75,7 @@ pub struct SourceInfo {
 
 #[cfg(feature = "debug-info")]
 pub struct EngineDebugInfo {
-    pub regex_debug_info: crate::regex_manager::RegexDebugInfo,
+    pub regex_debug_info: RegexDebugInfo,
     pub flatbuffer_size: usize,
     pub source_info: Vec<SourceInfo>,
 }
@@ -172,6 +174,9 @@ impl Engine {
                     Ok(ParsedLine::Cosmetic(filter)) => {
                         cosmetic_filter_cache_builder.add_filter(filter, &mut builder);
                         cosmetic_filter_count += 1;
+                    }
+                    Err(FilterParseError::Comment | FilterParseError::Empty) => {
+                        continue;
                     }
                     Err(_) => {
                         parse_error += 1;
@@ -274,7 +279,7 @@ impl Engine {
         previously_matched_rule: bool,
         force_check_exceptions: bool,
     ) -> BlockerResult {
-        self.blocker.check_parameterised(
+        self.blocker.check_parameterized(
             request,
             &self.resources,
             previously_matched_rule,
@@ -288,42 +293,6 @@ impl Engine {
     /// If multiple policies are present from different rules, they will be joined by commas.
     pub fn get_csp_directives(&self, request: &Request) -> Option<String> {
         self.blocker.get_csp_directives(request)
-    }
-
-    /// Sets this engine's tags to be _only_ the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn use_tags(&mut self, tags: &[&str]) {
-        self.blocker.use_tags(tags);
-    }
-
-    /// Sets this engine's tags to additionally include the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn enable_tags(&mut self, tags: &[&str]) {
-        self.blocker.enable_tags(tags);
-    }
-
-    /// Sets this engine's tags to no longer include the ones provided in `tags`.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn disable_tags(&mut self, tags: &[&str]) {
-        self.blocker.disable_tags(tags);
-    }
-
-    /// Checks if a given tag exists in this engine.
-    ///
-    /// Tags can be used to cheaply enable or disable network rules with a corresponding `$tag`
-    /// option.
-    #[deprecated(note = "Rebuild the engine with or without the relevant filters instead")]
-    pub fn tag_exists(&self, tag: &str) -> bool {
-        self.blocker.tags_enabled().contains(&tag.to_owned())
     }
 
     /// Sets this engine's [Resource]s to be _only_ the ones provided in `resources`.
@@ -395,12 +364,12 @@ impl Engine {
         )
     }
 
-    pub fn set_regex_discard_policy(&self, new_discard_policy: RegexManagerDiscardPolicy) {
+    pub fn set_regex_discard_policy(&self, new_discard_policy: RegexDiscardPolicy) {
         self.blocker.set_regex_discard_policy(new_discard_policy);
     }
 
-    #[cfg(test)]
-    pub fn borrow_regex_manager(&self) -> crate::blocker::RegexManagerRef<'_> {
+    #[cfg(all(test, feature = "debug-info"))]
+    pub(crate) fn borrow_regex_manager(&self) -> crate::blocker::RegexManagerRef<'_> {
         self.blocker.borrow_regex_manager()
     }
 
@@ -485,14 +454,10 @@ impl Engine {
     }
 
     fn use_flatbuffer_memory(&mut self, memory: VerifiedFlatbufferMemory) {
-        let current_tags = self.blocker.tags_enabled();
-
         let context = FilterDataContext::new(memory);
         self.filter_data_context = context;
         self.blocker =
             Blocker::from_context(FilterDataContextRef::clone(&self.filter_data_context));
-        self.blocker
-            .use_tags(&current_tags.iter().map(|s| &**s).collect::<Vec<_>>());
         self.cosmetic_cache = CosmeticFilterCache::from_context(FilterDataContextRef::clone(
             &self.filter_data_context,
         ));

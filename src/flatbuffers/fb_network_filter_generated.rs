@@ -32,10 +32,9 @@ pub mod fb {
         pub const VT_MULTI_PATTERNS: ::flatbuffers::VOffsetT = 16;
         pub const VT_MODIFIER_OPTION: ::flatbuffers::VOffsetT = 18;
         pub const VT_HOSTNAME: ::flatbuffers::VOffsetT = 20;
-        pub const VT_TAG: ::flatbuffers::VOffsetT = 22;
-        pub const VT_RAW_LINE: ::flatbuffers::VOffsetT = 24;
-        pub const VT_SOURCE_INDEX: ::flatbuffers::VOffsetT = 26;
-        pub const VT_LINE_NUMBER: ::flatbuffers::VOffsetT = 28;
+        pub const VT_RAW_LINE: ::flatbuffers::VOffsetT = 22;
+        pub const VT_SOURCE_INDEX: ::flatbuffers::VOffsetT = 24;
+        pub const VT_LINE_NUMBER: ::flatbuffers::VOffsetT = 26;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -56,9 +55,6 @@ pub mod fb {
             builder.add_source_index(args.source_index);
             if let Some(x) = args.raw_line {
                 builder.add_raw_line(x);
-            }
-            if let Some(x) = args.tag {
-                builder.add_tag(x);
             }
             if let Some(x) = args.hostname {
                 builder.add_hostname(x);
@@ -108,7 +104,6 @@ pub mod fb {
             let hostname = self
                 .hostname()
                 .map(|x| alloc::string::ToString::to_string(x));
-            let tag = self.tag().map(|x| alloc::string::ToString::to_string(x));
             let raw_line = self
                 .raw_line()
                 .map(|x| alloc::string::ToString::to_string(x));
@@ -124,7 +119,6 @@ pub mod fb {
                 multi_patterns,
                 modifier_option,
                 hostname,
-                tag,
                 raw_line,
                 source_index,
                 line_number,
@@ -142,9 +136,8 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// These arrays contain sorted (ascending) indices in the |unique_domains_hashes|
-        /// instead of the hashes themselves. This approach saves memory, as there
-        /// typically aren’t many unique hashes
+        /// These arrays store domain IDs in ascending order to save space.
+        /// See |Engine.unique_domains_values|.
         #[inline]
         pub fn opt_domains(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
             // Safety:
@@ -247,16 +240,6 @@ pub mod fb {
             }
         }
         #[inline]
-        pub fn tag(&self) -> Option<&'a str> {
-            // Safety:
-            // Created from valid Table for this object
-            // which contains a valid value in this slot
-            unsafe {
-                self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<&str>>(NetworkFilter::VT_TAG, None)
-            }
-        }
-        #[inline]
         pub fn raw_line(&self) -> Option<&'a str> {
             // Safety:
             // Created from valid Table for this object
@@ -336,7 +319,6 @@ pub mod fb {
                     Self::VT_HOSTNAME,
                     false,
                 )?
-                .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("tag", Self::VT_TAG, false)?
                 .visit_field::<::flatbuffers::ForwardsUOffset<&str>>(
                     "raw_line",
                     Self::VT_RAW_LINE,
@@ -362,7 +344,6 @@ pub mod fb {
         >,
         pub modifier_option: Option<::flatbuffers::WIPOffset<&'a str>>,
         pub hostname: Option<::flatbuffers::WIPOffset<&'a str>>,
-        pub tag: Option<::flatbuffers::WIPOffset<&'a str>>,
         pub raw_line: Option<::flatbuffers::WIPOffset<&'a str>>,
         pub source_index: u32,
         pub line_number: u32,
@@ -380,7 +361,6 @@ pub mod fb {
                 multi_patterns: None,
                 modifier_option: None,
                 hostname: None,
-                tag: None,
                 raw_line: None,
                 source_index: 4294967295,
                 line_number: 4294967295,
@@ -472,11 +452,6 @@ pub mod fb {
             );
         }
         #[inline]
-        pub fn add_tag(&mut self, tag: ::flatbuffers::WIPOffset<&'b str>) {
-            self.fbb_
-                .push_slot_always::<::flatbuffers::WIPOffset<_>>(NetworkFilter::VT_TAG, tag);
-        }
-        #[inline]
         pub fn add_raw_line(&mut self, raw_line: ::flatbuffers::WIPOffset<&'b str>) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 NetworkFilter::VT_RAW_LINE,
@@ -522,7 +497,6 @@ pub mod fb {
             ds.field("multi_patterns", &self.multi_patterns());
             ds.field("modifier_option", &self.modifier_option());
             ds.field("hostname", &self.hostname());
-            ds.field("tag", &self.tag());
             ds.field("raw_line", &self.raw_line());
             ds.field("source_index", &self.source_index());
             ds.field("line_number", &self.line_number());
@@ -541,7 +515,6 @@ pub mod fb {
         pub multi_patterns: Option<alloc::vec::Vec<alloc::string::String>>,
         pub modifier_option: Option<alloc::string::String>,
         pub hostname: Option<alloc::string::String>,
-        pub tag: Option<alloc::string::String>,
         pub raw_line: Option<alloc::string::String>,
         pub source_index: u32,
         pub line_number: u32,
@@ -558,7 +531,6 @@ pub mod fb {
                 multi_patterns: None,
                 modifier_option: None,
                 hostname: None,
-                tag: None,
                 raw_line: None,
                 source_index: 4294967295,
                 line_number: 4294967295,
@@ -585,7 +557,6 @@ pub mod fb {
             });
             let modifier_option = self.modifier_option.as_ref().map(|x| _fbb.create_string(x));
             let hostname = self.hostname.as_ref().map(|x| _fbb.create_string(x));
-            let tag = self.tag.as_ref().map(|x| _fbb.create_string(x));
             let raw_line = self.raw_line.as_ref().map(|x| _fbb.create_string(x));
             let source_index = self.source_index;
             let line_number = self.line_number;
@@ -601,7 +572,6 @@ pub mod fb {
                     multi_patterns,
                     modifier_option,
                     hostname,
-                    tag,
                     raw_line,
                     source_index,
                     line_number,
@@ -1712,7 +1682,9 @@ pub mod fb {
             };
             let hostname_hide_index = {
                 let x = self.hostname_hide_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_hide_values = {
                 let x = self.hostname_hide_values();
@@ -1722,7 +1694,9 @@ pub mod fb {
             };
             let hostname_inject_script_index = {
                 let x = self.hostname_inject_script_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_inject_script_values = {
                 let x = self.hostname_inject_script_values();
@@ -1732,7 +1706,9 @@ pub mod fb {
             };
             let hostname_index = {
                 let x = self.hostname_index();
-                x.into_iter().collect()
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
             };
             let hostname_values = {
                 let x = self.hostname_values();
@@ -1874,19 +1850,20 @@ pub mod fb {
             }
         }
         /// Simple hostname-specific hide rules, e.g. `example.com##.ad`.
-        /// Stored as a multi-map `hostname_hash` => `selector`.
+        /// Stored as a multi-map `hostname` => `selector`.
         /// Doesn't belong to HostnameSpecificRules for performance reasons.
         #[inline]
-        pub fn hostname_hide_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_hide_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_HIDE_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_HIDE_INDEX, None)
                     .unwrap()
             }
         }
@@ -1907,21 +1884,22 @@ pub mod fb {
         }
         /// Rules with a scriptlet to inject along with any arguments, e.g.
         /// `example.com##+js(acis, Number.isNan)`.
-        /// Stored as a multi-map `hostname_hash` => `script_plus_permission_byte`
+        /// Stored as a multi-map `hostname` => `script_plus_permission_byte`
         /// The content is the contents of the `+js(...)` syntax construct plus
         /// last byte stores permission to save memory.
         /// Doesn't belong to HostnameSpecificRules for performance reasons.
         #[inline]
-        pub fn hostname_inject_script_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_inject_script_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX, None)
                     .unwrap()
             }
         }
@@ -1940,18 +1918,20 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// A map to store the other host-specific cosmetic rules.
+        /// A map `hostname` => `HostnameSpecificRules` to store the other
+        /// host-specific cosmetic rules.
         #[inline]
-        pub fn hostname_index(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn hostname_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        CosmeticFilters::VT_HOSTNAME_INDEX,
-                        None,
-                    )
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CosmeticFilters::VT_HOSTNAME_INDEX, None)
                     .unwrap()
             }
         }
@@ -2024,15 +2004,15 @@ pub mod fb {
                     Self::VT_COMPLEX_ID_RULES_VALUES,
                     true,
                 )?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "hostname_hide_index",
-                    Self::VT_HOSTNAME_HIDE_INDEX,
-                    true,
-                )?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_hide_index", Self::VT_HOSTNAME_HIDE_INDEX, true)?
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
                 >>("hostname_hide_values", Self::VT_HOSTNAME_HIDE_VALUES, true)?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>(
                     "hostname_inject_script_index",
                     Self::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
                     true,
@@ -2044,11 +2024,9 @@ pub mod fb {
                     Self::VT_HOSTNAME_INJECT_SCRIPT_VALUES,
                     true,
                 )?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "hostname_index",
-                    Self::VT_HOSTNAME_INDEX,
-                    true,
-                )?
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("hostname_index", Self::VT_HOSTNAME_INDEX, true)?
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<
                         '_,
@@ -2095,20 +2073,31 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<StringVector<'a>>>,
             >,
         >,
-        pub hostname_hide_index: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_hide_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_hide_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
             >,
         >,
-        pub hostname_inject_script_index:
-            Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_inject_script_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_inject_script_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
             >,
         >,
-        pub hostname_index: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub hostname_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
         pub hostname_values: Option<
             ::flatbuffers::WIPOffset<
                 ::flatbuffers::Vector<
@@ -2231,7 +2220,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_hide_index(
             &mut self,
-            hostname_hide_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_hide_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_HIDE_INDEX,
@@ -2253,7 +2244,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_inject_script_index(
             &mut self,
-            hostname_inject_script_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_inject_script_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_INJECT_SCRIPT_INDEX,
@@ -2275,7 +2268,9 @@ pub mod fb {
         #[inline]
         pub fn add_hostname_index(
             &mut self,
-            hostname_index: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            hostname_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
                 CosmeticFilters::VT_HOSTNAME_INDEX,
@@ -2411,11 +2406,11 @@ pub mod fb {
         pub complex_class_rules_values: alloc::vec::Vec<StringVectorT>,
         pub complex_id_rules_index: alloc::vec::Vec<alloc::string::String>,
         pub complex_id_rules_values: alloc::vec::Vec<StringVectorT>,
-        pub hostname_hide_index: alloc::vec::Vec<u64>,
+        pub hostname_hide_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_hide_values: alloc::vec::Vec<alloc::string::String>,
-        pub hostname_inject_script_index: alloc::vec::Vec<u64>,
+        pub hostname_inject_script_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_inject_script_values: alloc::vec::Vec<alloc::string::String>,
-        pub hostname_index: alloc::vec::Vec<u64>,
+        pub hostname_index: alloc::vec::Vec<alloc::string::String>,
         pub hostname_values: alloc::vec::Vec<HostnameSpecificRulesT>,
     }
     impl Default for CosmeticFiltersT {
@@ -2479,7 +2474,8 @@ pub mod fb {
             });
             let hostname_hide_index = Some({
                 let x = &self.hostname_hide_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_hide_values = Some({
                 let x = &self.hostname_hide_values;
@@ -2488,7 +2484,8 @@ pub mod fb {
             });
             let hostname_inject_script_index = Some({
                 let x = &self.hostname_inject_script_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_inject_script_values = Some({
                 let x = &self.hostname_inject_script_values;
@@ -2497,7 +2494,8 @@ pub mod fb {
             });
             let hostname_index = Some({
                 let x = &self.hostname_index;
-                _fbb.create_vector(x)
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
             });
             let hostname_values = Some({
                 let x = &self.hostname_values;
@@ -2873,10 +2871,11 @@ pub mod fb {
 
     impl<'a> Engine<'a> {
         pub const VT_NETWORK_RULES: ::flatbuffers::VOffsetT = 4;
-        pub const VT_UNIQUE_DOMAINS_HASHES: ::flatbuffers::VOffsetT = 6;
-        pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 8;
-        pub const VT_DEBUG: ::flatbuffers::VOffsetT = 10;
-        pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 12;
+        pub const VT_UNIQUE_DOMAINS_INDEX: ::flatbuffers::VOffsetT = 6;
+        pub const VT_UNIQUE_DOMAINS_VALUES: ::flatbuffers::VOffsetT = 8;
+        pub const VT_COSMETIC_FILTERS: ::flatbuffers::VOffsetT = 10;
+        pub const VT_DEBUG: ::flatbuffers::VOffsetT = 12;
+        pub const VT_SOURCE_INFO: ::flatbuffers::VOffsetT = 14;
 
         #[inline]
         pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2899,8 +2898,11 @@ pub mod fb {
             if let Some(x) = args.cosmetic_filters {
                 builder.add_cosmetic_filters(x);
             }
-            if let Some(x) = args.unique_domains_hashes {
-                builder.add_unique_domains_hashes(x);
+            if let Some(x) = args.unique_domains_values {
+                builder.add_unique_domains_values(x);
+            }
+            if let Some(x) = args.unique_domains_index {
+                builder.add_unique_domains_index(x);
             }
             if let Some(x) = args.network_rules {
                 builder.add_network_rules(x);
@@ -2914,8 +2916,14 @@ pub mod fb {
                 let x = self.network_rules();
                 x.iter().map(|t| t.unpack()).collect()
             };
-            let unique_domains_hashes = {
-                let x = self.unique_domains_hashes();
+            let unique_domains_index = {
+                let x = self.unique_domains_index();
+                x.iter()
+                    .map(|s| alloc::string::ToString::to_string(s))
+                    .collect()
+            };
+            let unique_domains_values = {
+                let x = self.unique_domains_values();
                 x.into_iter().collect()
             };
             let cosmetic_filters = {
@@ -2929,7 +2937,8 @@ pub mod fb {
             };
             EngineT {
                 network_rules,
-                unique_domains_hashes,
+                unique_domains_index,
+                unique_domains_values,
                 cosmetic_filters,
                 debug,
                 source_info,
@@ -2958,16 +2967,31 @@ pub mod fb {
                     .unwrap()
             }
         }
-        /// Contains hashes for opt_(not)_domains. See opt_domains for details.
+        /// Domain names and their IDs are stored in a hash table.
         #[inline]
-        pub fn unique_domains_hashes(&self) -> ::flatbuffers::Vector<'a, u64> {
+        pub fn unique_domains_index(
+            &self,
+        ) -> ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>> {
             // Safety:
             // Created from valid Table for this object
             // which contains a valid value in this slot
             unsafe {
                 self._tab
-                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u64>>>(
-                        Engine::VT_UNIQUE_DOMAINS_HASHES,
+                    .get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(Engine::VT_UNIQUE_DOMAINS_INDEX, None)
+                    .unwrap()
+            }
+        }
+        #[inline]
+        pub fn unique_domains_values(&self) -> ::flatbuffers::Vector<'a, u32> {
+            // Safety:
+            // Created from valid Table for this object
+            // which contains a valid value in this slot
+            unsafe {
+                self._tab
+                    .get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(
+                        Engine::VT_UNIQUE_DOMAINS_VALUES,
                         None,
                     )
                     .unwrap()
@@ -3025,9 +3049,12 @@ pub mod fb {
                 .visit_field::<::flatbuffers::ForwardsUOffset<
                     ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<NetworkFilterList>>,
                 >>("network_rules", Self::VT_NETWORK_RULES, true)?
-                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u64>>>(
-                    "unique_domains_hashes",
-                    Self::VT_UNIQUE_DOMAINS_HASHES,
+                .visit_field::<::flatbuffers::ForwardsUOffset<
+                    ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>,
+                >>("unique_domains_index", Self::VT_UNIQUE_DOMAINS_INDEX, true)?
+                .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>(
+                    "unique_domains_values",
+                    Self::VT_UNIQUE_DOMAINS_VALUES,
                     true,
                 )?
                 .visit_field::<::flatbuffers::ForwardsUOffset<CosmeticFilters>>(
@@ -3049,7 +3076,12 @@ pub mod fb {
                 ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<NetworkFilterList<'a>>>,
             >,
         >,
-        pub unique_domains_hashes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u64>>>,
+        pub unique_domains_index: Option<
+            ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+            >,
+        >,
+        pub unique_domains_values: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
         pub cosmetic_filters: Option<::flatbuffers::WIPOffset<CosmeticFilters<'a>>>,
         pub debug: bool,
         pub source_info: Option<
@@ -3063,7 +3095,8 @@ pub mod fb {
         fn default() -> Self {
             EngineArgs {
                 network_rules: None,         // required field
-                unique_domains_hashes: None, // required field
+                unique_domains_index: None,  // required field
+                unique_domains_values: None, // required field
                 cosmetic_filters: None,      // required field
                 debug: false,
                 source_info: None, // required field
@@ -3089,13 +3122,25 @@ pub mod fb {
             );
         }
         #[inline]
-        pub fn add_unique_domains_hashes(
+        pub fn add_unique_domains_index(
             &mut self,
-            unique_domains_hashes: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u64>>,
+            unique_domains_index: ::flatbuffers::WIPOffset<
+                ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+            >,
         ) {
             self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
-                Engine::VT_UNIQUE_DOMAINS_HASHES,
-                unique_domains_hashes,
+                Engine::VT_UNIQUE_DOMAINS_INDEX,
+                unique_domains_index,
+            );
+        }
+        #[inline]
+        pub fn add_unique_domains_values(
+            &mut self,
+            unique_domains_values: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, u32>>,
+        ) {
+            self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                Engine::VT_UNIQUE_DOMAINS_VALUES,
+                unique_domains_values,
             );
         }
         #[inline]
@@ -3141,7 +3186,9 @@ pub mod fb {
             self.fbb_
                 .required(o, Engine::VT_NETWORK_RULES, "network_rules");
             self.fbb_
-                .required(o, Engine::VT_UNIQUE_DOMAINS_HASHES, "unique_domains_hashes");
+                .required(o, Engine::VT_UNIQUE_DOMAINS_INDEX, "unique_domains_index");
+            self.fbb_
+                .required(o, Engine::VT_UNIQUE_DOMAINS_VALUES, "unique_domains_values");
             self.fbb_
                 .required(o, Engine::VT_COSMETIC_FILTERS, "cosmetic_filters");
             self.fbb_.required(o, Engine::VT_SOURCE_INFO, "source_info");
@@ -3153,7 +3200,8 @@ pub mod fb {
         fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
             let mut ds = f.debug_struct("Engine");
             ds.field("network_rules", &self.network_rules());
-            ds.field("unique_domains_hashes", &self.unique_domains_hashes());
+            ds.field("unique_domains_index", &self.unique_domains_index());
+            ds.field("unique_domains_values", &self.unique_domains_values());
             ds.field("cosmetic_filters", &self.cosmetic_filters());
             ds.field("debug", &self.debug());
             ds.field("source_info", &self.source_info());
@@ -3164,7 +3212,8 @@ pub mod fb {
     #[derive(Debug, Clone, PartialEq)]
     pub struct EngineT {
         pub network_rules: alloc::vec::Vec<NetworkFilterListT>,
-        pub unique_domains_hashes: alloc::vec::Vec<u64>,
+        pub unique_domains_index: alloc::vec::Vec<alloc::string::String>,
+        pub unique_domains_values: alloc::vec::Vec<u32>,
         pub cosmetic_filters: alloc::boxed::Box<CosmeticFiltersT>,
         pub debug: bool,
         pub source_info: alloc::vec::Vec<SourceInfoT>,
@@ -3173,7 +3222,8 @@ pub mod fb {
         fn default() -> Self {
             Self {
                 network_rules: Default::default(),
-                unique_domains_hashes: Default::default(),
+                unique_domains_index: Default::default(),
+                unique_domains_values: Default::default(),
                 cosmetic_filters: Default::default(),
                 debug: false,
                 source_info: Default::default(),
@@ -3190,8 +3240,13 @@ pub mod fb {
                 let w: alloc::vec::Vec<_> = x.iter().map(|t| t.pack(_fbb)).collect();
                 _fbb.create_vector(&w)
             });
-            let unique_domains_hashes = Some({
-                let x = &self.unique_domains_hashes;
+            let unique_domains_index = Some({
+                let x = &self.unique_domains_index;
+                let w: alloc::vec::Vec<_> = x.iter().map(|s| _fbb.create_string(s)).collect();
+                _fbb.create_vector(&w)
+            });
+            let unique_domains_values = Some({
+                let x = &self.unique_domains_values;
                 _fbb.create_vector(x)
             });
             let cosmetic_filters = Some({
@@ -3208,7 +3263,8 @@ pub mod fb {
                 _fbb,
                 &EngineArgs {
                     network_rules,
-                    unique_domains_hashes,
+                    unique_domains_index,
+                    unique_domains_values,
                     cosmetic_filters,
                     debug,
                     source_info,

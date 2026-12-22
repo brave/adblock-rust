@@ -43,7 +43,6 @@ pub enum RequestType {
     Beacon,
     Csp,
     Document,
-    Dtd,
     Fetch,
     Font,
     Image,
@@ -51,23 +50,22 @@ pub enum RequestType {
     Object,
     Other,
     Ping,
+    Popup,
     Script,
     Stylesheet,
     Subdocument,
     Websocket,
-    Xlst,
     Xmlhttprequest,
 }
 
 /// Possible failure reasons when creating a [`Request`].
+#[non_exhaustive]
 #[derive(Debug, Error, PartialEq)]
 pub enum RequestError {
     #[error("hostname parsing failed")]
     HostnameParseError,
     #[error("source hostname parsing failed")]
     SourceHostnameParseError,
-    #[error("invalid Unicode provided")]
-    UnicodeDecodingError,
 }
 
 fn cpt_match_type(cpt: &str) -> RequestType {
@@ -80,6 +78,7 @@ fn cpt_match_type(cpt: &str) -> RequestType {
         "media" => RequestType::Media,
         "object" | "object_subrequest" => RequestType::Object,
         "ping" => RequestType::Ping,
+        "popup" => RequestType::Popup,
         "script" => RequestType::Script,
         "stylesheet" => RequestType::Stylesheet,
         "sub_frame" | "subdocument" => RequestType::Subdocument,
@@ -101,8 +100,10 @@ pub struct Request {
     pub is_third_party: bool,
     pub url: String,
     pub hostname: String,
-    pub hostname_hashes: Option<Vec<utils::Hash>>,
-    pub source_hostname_hashes: Option<Vec<utils::Hash>>,
+    pub(crate) hostname_hashes: Option<Vec<utils::Hash>>,
+
+    pub(crate) source_hostname: String,
+    pub(crate) source_hostname_hashes: Option<Vec<utils::Hash>>,
 
     pub(crate) url_lower_cased: String,
     pub(crate) request_tokens: Vec<utils::Hash>,
@@ -116,14 +117,6 @@ impl Request {
         } else {
             &self.url_lower_cased
         }
-    }
-
-    pub fn get_tokens_for_match(&self) -> impl Iterator<Item = &utils::Hash> {
-        self.get_tokens().iter()
-    }
-
-    pub fn get_tokens(&self) -> &Vec<utils::Hash> {
-        &self.request_tokens
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -175,6 +168,7 @@ impl Request {
             url_lower_cased,
             hostname_hashes,
             source_hostname_hashes,
+            source_hostname: source_hostname.to_owned(),
             is_third_party: third_party,
             is_http,
             is_https,
@@ -193,13 +187,19 @@ impl Request {
         let parsed_url = url_parser::parse_url(url).ok_or(RequestError::HostnameParseError)?;
         let parsed_method = method.parse::<RequestMethod>().ok();
 
-        let parsed_source = url_parser::parse_url(source_url);
-        let (source_domain, third_party) = match &parsed_source {
-            Some(parsed_source) => (
+        let parsed_source = if source_url.is_empty() {
+            None
+        } else {
+            Some(url_parser::parse_url(source_url).ok_or(RequestError::SourceHostnameParseError)?)
+        };
+
+        let (source_domain, third_party) = if let Some(parsed_source) = &parsed_source {
+            (
                 parsed_source.hostname(),
                 parsed_source.domain() != parsed_url.domain(),
-            ),
-            None => ("", true),
+            )
+        } else {
+            ("", true)
         };
 
         Ok(Request::from_detailed_parameters(
@@ -217,7 +217,7 @@ impl Request {
     /// If you're building a [`Request`] in a context that already has access to parsed
     /// representations of the input URLs, you can use this constructor to avoid extra lookups from
     /// the public suffix list. Take care to pass data correctly.
-    pub fn preparsed(
+    pub fn new_preparsed(
         url: &str,
         hostname: &str,
         source_hostname: &str,
@@ -246,13 +246,16 @@ fn hostname_hashes_from_labels(hostname: &str) -> Option<Vec<utils::Hash>> {
         return None;
     }
     let mut hashes = Vec::with_capacity(4);
-    hashes.push(utils::fast_hash(hostname));
-    for (i, c) in hostname.char_indices() {
-        if c == '.' && i + 1 < hostname.len() {
-            hashes.push(utils::fast_hash(&hostname[i + 1..]));
-        }
-    }
+    hashes.extend(hostname_suffixes(hostname).map(utils::fast_hash));
     Some(hashes)
+}
+
+/// The hostname and then each of its parent domains.
+pub(crate) fn hostname_suffixes(hostname: &str) -> impl Iterator<Item = &str> {
+    let parents = memchr::memchr_iter(b'.', hostname.as_bytes())
+        .map(move |dot| &hostname[dot + 1..])
+        .filter(|parent| !parent.is_empty());
+    std::iter::once(hostname).chain(parents)
 }
 
 fn calculate_tokens(url_lower_cased: &str) -> Vec<utils::Hash> {

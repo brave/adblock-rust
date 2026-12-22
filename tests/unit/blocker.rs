@@ -1,12 +1,9 @@
 #[cfg(test)]
 mod blocker_tests {
-
     use super::super::*;
     use crate::request::Request;
     use crate::resources::{Resource, ResourceStorage};
     use base64::{engine::Engine as _, prelude::BASE64_STANDARD};
-    use std::collections::HashSet;
-    use std::iter::FromIterator;
 
     #[test]
     fn single_slash() {
@@ -1196,168 +1193,6 @@ mod blocker_tests {
     }
 
     #[test]
-    fn tags_enable_works() {
-        let filters = [
-            "adv$tag=stuff",
-            "somelongpath/test$tag=stuff",
-            "||brianbondy.com/$tag=brian",
-            "||brave.com$tag=brian",
-        ];
-        let url_results = [
-            ("http://example.com/advert.html", true),
-            ("http://example.com/somelongpath/test/2.html", true),
-            ("https://brianbondy.com/about", false),
-            ("https://brave.com/about", false),
-        ];
-
-        let request_expectations: Vec<_> = url_results
-            .into_iter()
-            .map(|(url, expected_result)| {
-                let request = Request::new(url, "https://example.com", "other", "").unwrap();
-                (request, expected_result)
-            })
-            .collect();
-
-        let mut blocker = Blocker::new_debug(filters);
-        let resources = Default::default();
-        blocker.enable_tags(&["stuff"]);
-        assert_eq!(
-            blocker.tags_enabled,
-            HashSet::from_iter([String::from("stuff")].into_iter())
-        );
-
-        request_expectations
-            .into_iter()
-            .for_each(|(req, expected_result)| {
-                let matched_rule = blocker.check(&req, &resources);
-                if expected_result {
-                    assert!(
-                        matched_rule.should_block(),
-                        "Expected match for {}",
-                        req.url
-                    );
-                } else {
-                    assert!(
-                        !matched_rule.should_block(),
-                        "Expected no match for {}, matched with {:?}",
-                        req.url,
-                        matched_rule.filter
-                    );
-                }
-            });
-    }
-
-    #[test]
-    fn tags_enable_adds_tags() {
-        let filters = [
-            "adv$tag=stuff",
-            "somelongpath/test$tag=stuff",
-            "||brianbondy.com/$tag=brian",
-            "||brave.com$tag=brian",
-        ];
-        let url_results = [
-            ("http://example.com/advert.html", true),
-            ("http://example.com/somelongpath/test/2.html", true),
-            ("https://brianbondy.com/about", true),
-            ("https://brave.com/about", true),
-        ];
-
-        let request_expectations: Vec<_> = url_results
-            .into_iter()
-            .map(|(url, expected_result)| {
-                let request = Request::new(url, "https://example.com", "other", "").unwrap();
-                (request, expected_result)
-            })
-            .collect();
-
-        let mut blocker = Blocker::new_debug(filters);
-        let resources = Default::default();
-        blocker.enable_tags(&["stuff"]);
-        blocker.enable_tags(&["brian"]);
-        assert_eq!(
-            blocker.tags_enabled,
-            HashSet::from_iter([String::from("brian"), String::from("stuff")].into_iter())
-        );
-
-        request_expectations
-            .into_iter()
-            .for_each(|(req, expected_result)| {
-                let matched_rule = blocker.check(&req, &resources);
-                if expected_result {
-                    assert!(
-                        matched_rule.should_block(),
-                        "Expected match for {}",
-                        req.url
-                    );
-                } else {
-                    assert!(
-                        !matched_rule.should_block(),
-                        "Expected no match for {}, matched with {:?}",
-                        req.url,
-                        matched_rule.filter
-                    );
-                }
-            });
-    }
-
-    #[test]
-    fn tags_disable_works() {
-        let filters = [
-            "adv$tag=stuff",
-            "somelongpath/test$tag=stuff",
-            "||brianbondy.com/$tag=brian",
-            "||brave.com$tag=brian",
-        ];
-        let url_results = [
-            ("http://example.com/advert.html", false),
-            ("http://example.com/somelongpath/test/2.html", false),
-            ("https://brianbondy.com/about", true),
-            ("https://brave.com/about", true),
-        ];
-
-        let request_expectations: Vec<_> = url_results
-            .into_iter()
-            .map(|(url, expected_result)| {
-                let request = Request::new(url, "https://example.com", "other", "").unwrap();
-                (request, expected_result)
-            })
-            .collect();
-
-        let mut blocker = Blocker::new_debug(filters);
-        let resources = Default::default();
-        blocker.enable_tags(&["brian", "stuff"]);
-        assert_eq!(
-            blocker.tags_enabled,
-            HashSet::from_iter([String::from("brian"), String::from("stuff")].into_iter())
-        );
-        blocker.disable_tags(&["stuff"]);
-        assert_eq!(
-            blocker.tags_enabled,
-            HashSet::from_iter([String::from("brian")].into_iter())
-        );
-
-        request_expectations
-            .into_iter()
-            .for_each(|(req, expected_result)| {
-                let matched_rule = blocker.check(&req, &resources);
-                if expected_result {
-                    assert!(
-                        matched_rule.should_block(),
-                        "Expected match for {}",
-                        req.url
-                    );
-                } else {
-                    assert!(
-                        !matched_rule.should_block(),
-                        "Expected no match for {}, matched with {:?}",
-                        req.url,
-                        matched_rule.filter
-                    );
-                }
-            });
-    }
-
-    #[test]
     fn exception_force_check() {
         let blocker = Blocker::new(["@@*ad_banner.png"]);
 
@@ -1371,7 +1206,7 @@ mod blocker_tests {
         )
         .unwrap();
 
-        let matched_rule = blocker.check_parameterised(&request, &resources, false, true);
+        let matched_rule = blocker.check_parameterized(&request, &resources, false, true);
         assert!(!matched_rule.should_block());
         assert!(matched_rule.exception.is_some());
     }
@@ -1435,20 +1270,89 @@ mod legacy_rule_parsing_tests {
         }
     }
 
+    #[test]
+    fn popup_semantics() {
+        let engine_with = |rules: &[&str]| {
+            let mut set = FilterSet::new(true);
+            set.add_filters(rules.iter().map(|r| r.to_string()), Default::default());
+            Engine::new_with_filter_set(set)
+        };
+        let check = |engine: &Engine, url: &str, source: &str, request_type: &str| {
+            let request = crate::request::Request::new(url, source, request_type, "GET").unwrap();
+            engine.check_network_request(&request).should_block()
+        };
+        let ad = "https://ads.example/x";
+        let site = "https://site.example/";
+
+        // Only rules that name popup (or $all) match popups.
+        let engine = engine_with(&["||ads.example^", "||other.example^$script"]);
+        assert!(!check(&engine, ad, site, "popup"));
+        assert!(check(&engine, ad, site, "script"));
+        assert!(check(&engine, ad, ad, "document"));
+
+        // $popup matches popups and nothing else.
+        let engine = engine_with(&["||ads.example^$popup"]);
+        assert!(check(&engine, ad, site, "popup"));
+        assert!(!check(&engine, ad, ad, "document"));
+        assert!(!check(&engine, ad, site, "script"));
+
+        // $doc,popup covers both; $all includes popup.
+        let engine = engine_with(&["||ads.example^$doc,popup"]);
+        assert!(check(&engine, ad, site, "popup"));
+        assert!(check(&engine, ad, ad, "document"));
+        let engine = engine_with(&["||ads.example^$all"]);
+        assert!(check(&engine, ad, site, "popup"));
+
+        // third-party and domain= are evaluated against the source passed in, i.e. the opener.
+        let engine = engine_with(&[
+            "||ads.example^$popup,3p",
+            "||bit.ly^$popup,domain=site.example",
+        ]);
+        assert!(check(&engine, ad, site, "popup"));
+        assert!(!check(&engine, ad, ad, "popup"));
+        assert!(check(&engine, "https://bit.ly/a", site, "popup"));
+        assert!(!check(
+            &engine,
+            "https://bit.ly/a",
+            "https://bit.ly/a",
+            "popup"
+        ));
+
+        // Exceptions only apply to popups when they name popup.
+        let engine = engine_with(&["||ads.example^$popup", "@@||ads.example^$script"]);
+        assert!(check(&engine, ad, site, "popup"));
+        let engine = engine_with(&["||ads.example^$popup", "@@||ads.example^$popup"]);
+        assert!(!check(&engine, ad, site, "popup"));
+
+        // A popup-only exception doesn't unblock documents the way other exceptions do.
+        let engine = engine_with(&["||ads.example^", "@@||ads.example^$popup"]);
+        assert!(check(&engine, ad, ad, "document"));
+        let engine = engine_with(&["||ads.example^", "@@||ads.example^$doc,popup"]);
+        assert!(!check(&engine, ad, ad, "document"));
+        let engine = engine_with(&["||ads.example^", "@@||ads.example^$script,popup"]);
+        assert!(!check(&engine, ad, ad, "document"));
+        let engine = engine_with(&["||ads.example^", "@@||ads.example^$~popup"]);
+        assert!(check(&engine, ad, ad, "document"));
+
+        // $~popup on its own behaves like an untyped rule.
+        let engine = engine_with(&["/adpath/$~popup"]);
+        assert!(check(&engine, "https://x.example/adpath/", site, "script"));
+        assert!(!check(&engine, "https://x.example/adpath/", site, "popup"));
+    }
+
     // The number of loaded rules differs from the text files due to:
     // * not handling (and not including) filters with the following options:
-    //   - $popup
     //   - $elemhide
     // * not handling document/subdocument options;
     // * the optimizer that merges multiple rules into one;
     const EASY_LIST: ListCounts = ListCounts {
-        filters: 48804 - 708,
+        filters: 51780 - 750,
         cosmetic_filters: if cfg!(feature = "css-validation") {
             24767
         } else {
             24773
         },
-        exceptions: 708,
+        exceptions: 750,
         duplicates: 0,
     };
     // differences in counts explained by hashset size underreporting as detailed in the next two cases
@@ -1463,7 +1367,7 @@ mod legacy_rule_parsing_tests {
     const UBLOCK_UNBREAK: ListCounts = ListCounts {
         filters: 4,
         cosmetic_filters: 8,
-        exceptions: 98,
+        exceptions: 99,
         duplicates: 0,
     };
     // braveUnbreak = { 31, 0, 0, 4 };

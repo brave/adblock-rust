@@ -17,8 +17,6 @@ use crate::flatbuffers::containers::flat_serialize::{
     FlatBuilder, FlatSerialize, serialize_vec_opt,
 };
 
-use crate::utils::Hash;
-
 use std::collections::{HashMap, HashSet};
 
 use flatbuffers::WIPOffset;
@@ -70,10 +68,10 @@ pub(crate) struct CosmeticFilterCacheBuilder<'a> {
     complex_class_rules: HashMapBuilder<String, StringVector>,
     complex_id_rules: HashMapBuilder<String, StringVector>,
 
-    hostname_hide: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
-    hostname_inject_script: FlatMultiMapBuilder<Hash, WIPOffset<&'a str>>,
+    hostname_hide: FlatMultiMapBuilder<String, WIPOffset<&'a str>>,
+    hostname_inject_script: FlatMultiMapBuilder<String, WIPOffset<&'a str>>,
 
-    specific_rules: HashMap<Hash, HostnameRule<'a>>,
+    specific_rules: HashMap<String, HostnameRule<'a>>,
 }
 
 impl<'a> CosmeticFilterCacheBuilder<'a> {
@@ -174,7 +172,7 @@ impl<'a> CosmeticFilterCacheBuilder<'a> {
 
     fn store_hostname_filter(
         &mut self,
-        tokens: impl IntoIterator<Item = Hash>,
+        tokens: impl IntoIterator<Item = String>,
         kind: &SpecificFilterType,
         builder: &mut EngineFlatBuilder<'a>,
     ) {
