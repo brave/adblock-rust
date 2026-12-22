@@ -60,7 +60,7 @@ impl<'a> EngineFlatBuilder<'a> {
 
 impl<'a> FlatBuilder<'a> for EngineFlatBuilder<'a> {
     fn create_string(&mut self, s: &str) -> WIPOffset<&'a str> {
-        self.fb_builder.create_string(s)
+        FlatBuilder::create_string(&mut self.fb_builder, s)
     }
 
     fn raw_builder(&mut self) -> &mut flatbuffers::FlatBufferBuilder<'a> {

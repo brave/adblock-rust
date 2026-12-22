@@ -23,7 +23,7 @@ mod tests {
     fn deserialization_generate_simple() {
         let mut engine = Engine::new_with_list_text("ad-banner");
         let data = engine.serialize().to_vec();
-        const EXPECTED_HASH: u64 = 14393929777346898061;
+        const EXPECTED_HASH: u64 = 5058352101070797792;
         assert_eq!(
             hash_without_header(&data),
             EXPECTED_HASH,
@@ -83,9 +83,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            4590080812488307916
+            13116051545809959296
         } else {
-            9892168669750878942
+            4750190665133972246
         };
 
         assert_eq!(
