@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0] - 2026-12-21
+
+### Added
+- Support for the `$popup` network filter option.
+
+### Changed
+- Renamed `Blocker::check_parameterised` to `Blocker::check_parameterized`.
+- Renamed `Request::preparsed` to `Request::new_preparsed`.
+- Forbid non-empty invalid source URLs in `Request::new`.
+- Renamed `RegexManagerDiscardPolicy` to `RegexDiscardPolicy`.
+- Crate-defined errors are now `#[non_exhaustive]`.
+- Comment lines are no longer treated as parse errors.
+
+### Fixed
+- Cosmetic filter locations and `domain`/`from`/`to` domains are compared by value to avoid potential hash collisions.
+
+### Removed
+- Support for the non-standard `$tag` network filter option.
+- Access to the internal `regex_manager` module. Those items are now exposed on `Engine` instead.
+- Unused `Dtd` and `Xlst` variants from `RequestType`.
+- Unused `UnicodeDecodingError` variant from `RequestError`.
+- Unused `InvalidExpiresInterval` variant from `FilterParseError`.
+- Unused `utils::tokenize` method.
+
 ## [0.13.11] - 2026-12-20
 
 ### Added
