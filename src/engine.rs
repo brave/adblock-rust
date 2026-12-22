@@ -404,6 +404,9 @@ impl Engine {
     }
 
     /// Serializes the `Engine` into a binary format so that it can be quickly reloaded later.
+    ///
+    /// The result is a local cache and must not be used on another machine: the format depends on
+    /// the target architecture, and a mismatch is not detected by [`Engine::deserialize`].
     pub fn serialize(&self) -> Vec<u8> {
         let data = self.filter_data_context.memory.data();
         serialize_dat_file(data)

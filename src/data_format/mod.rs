@@ -12,6 +12,9 @@
 //! 4. seahash of the data (8 bytes)
 //! 5. crate version (16 bytes, NUL-padded `CARGO_PKG_VERSION`)
 //! 6. data (the rest of the file)
+//!
+//! A .dat file is a local cache and must not be used on another machine: the
+//! structures inside depend on the pointer width.
 
 use crate::flatbuffers::unsafe_tools::MIN_ALIGNMENT;
 use thiserror::Error;
