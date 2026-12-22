@@ -154,7 +154,7 @@ pub(crate) enum CosmeticFilterLocationType {
     Unsupported,
 }
 
-/// Contains all of the comma-separated location items that were populated before the
+/// Contains all of the comma separated location items that were populated before the
 /// hash separator in a cosmetic filter rule.
 #[derive(Default)]
 struct CosmeticFilterLocations {
@@ -203,7 +203,7 @@ impl CosmeticFilter {
 
     /// Parses the contents of a cosmetic filter rule up to the `##` or `#@#` separator.
     ///
-    /// On success, returns all the comma-separated location items that were populated in
+    /// On success, returns all the comma separated location items that were populated in
     /// the rule.
     ///
     /// This should only be called if `sharp_index` is greater than 0, in which case all four are

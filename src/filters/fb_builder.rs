@@ -41,7 +41,6 @@ impl<'a> EngineFlatBuilder<'a> {
         debug: bool,
     ) -> VerifiedFlatbufferMemory {
         let unique_domains = std::mem::take(&mut self.unique_domains);
-        // Empty slots all point to the same serialized empty string.
         let unique_domains = HashMapBuilder::finish(unique_domains, self.raw_builder());
         let engine = fb::Engine::create(
             self.raw_builder(),
