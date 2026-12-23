@@ -1,0 +1,35 @@
+# Temporary check: does the runner expose hardware performance counters?
+# `<not supported>` next to cycles/instructions in the log means it does not.
+name: Perf counters test
+
+on:
+  workflow_dispatch:
+  # Runs on a PR that touches this file. Not on push: forks don't have the runner below.
+  pull_request:
+    paths:
+      - .github/workflows/perf-counters-test.yml
+
+permissions: {}
+
+jobs:
+  perf-counters:
+    name: Check hardware counters
+    runs-on: ubuntu-latest-4-cores-public
+
+    steps:
+      - name: Show the machine
+        run: |
+          lscpu
+          systemd-detect-virt || true
+          uname -r
+
+      - name: Install perf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y linux-perf
+
+      - name: Count a fixed workload
+        run: |
+          # -r 5 repeats the workload and prints the spread of each counter.
+          sudo perf stat -r 5 -e task-clock,cycles,instructions \
+            -- env PYTHONHASHSEED=0 python3 -c 'sum(range(100_000_000))'
