@@ -759,6 +759,104 @@ mod parse_tests {
 
     #[test]
     #[cfg(feature = "css-validation")]
+    fn nested_procedural_operators() {
+        fn check_nested(rule: &str, expected_selector: serde_json::Value) {
+            let selector = parse_cf(rule).unwrap().selector;
+            assert_eq!(
+                serde_json::to_value(selector).unwrap(),
+                expected_selector,
+                "{rule}"
+            );
+        }
+        fn css(arg: &str) -> serde_json::Value {
+            serde_json::json!({ "type": "css-selector", "arg": arg })
+        }
+        fn text(arg: &str) -> serde_json::Value {
+            serde_json::json!({ "type": "has-text", "arg": arg })
+        }
+        fn has(arg: &[serde_json::Value]) -> serde_json::Value {
+            serde_json::json!({ "type": "has", "arg": arg })
+        }
+        fn not(arg: &[serde_json::Value]) -> serde_json::Value {
+            serde_json::json!({ "type": "not", "arg": arg })
+        }
+
+        check_nested(
+            "brave.com##li:has(> span:has-text(Why Brave))",
+            serde_json::json!([css("li"), has(&[css(" > span"), text("Why Brave")])]),
+        );
+        // Each combinator in a `:has` argument starts a new CSS selector
+        check_nested(
+            "example.com##li:has(a > b:has-text(x) + i):has(p) .c",
+            serde_json::json!([
+                css("li"),
+                has(&[css(" a"), css(" > b"), text("x"), css(" + i")]),
+                css(":has(p) .c"),
+            ]),
+        );
+        // Operators directly after a combinator
+        check_nested(
+            "example.com##li:has(:has-text(x))",
+            serde_json::json!([css("li"), has(&[css(" *"), text("x")])]),
+        );
+        check_nested(
+            "example.com##li:has(> :has-text(x))",
+            serde_json::json!([css("li"), has(&[css(" > *"), text("x")])]),
+        );
+        check_nested(
+            "example.com##ul > :has(b:has-text(x))",
+            serde_json::json!([css("ul > *"), has(&[css(" b"), text("x")])]),
+        );
+        check_nested(
+            "example.com##div:has(> ul:has(li:has-text(x)))",
+            serde_json::json!([
+                css("div"),
+                has(&[css(" > ul"), has(&[css(" li"), text("x")])]),
+            ]),
+        );
+        check_nested(
+            "example.com##p:not(:has-text(x))",
+            serde_json::json!([css("p"), not(&[text("x")])]),
+        );
+        check_nested(
+            "example.com##p:not(.a > .b:has-text(x))",
+            serde_json::json!([css("p"), not(&[css(".a > .b"), text("x")])]),
+        );
+        check_nested(
+            "example.com##p:not(:has(> a:has-text(x)))",
+            serde_json::json!([css("p"), not(&[has(&[css(" > a"), text("x")])])]),
+        );
+        check_nested(
+            "example.com#?#div:-abp-has(> a:-abp-contains(x))",
+            serde_json::json!([css("div"), has(&[css(" > a"), text("x")])]),
+        );
+
+        // Without a nested operator, these are still plain CSS
+        for selector in ["div:has(>a, p:not(.b))", "div:not(.a):not(:has(p))"] {
+            let rule = parse_cf(&format!("example.com##{selector}")).unwrap();
+            assert_eq!(rule.plain_css_selector(), Some(selector));
+        }
+
+        assert_eq!(
+            parse_cf("example.com##li:has(a:has-text(x), b)").unwrap_err(),
+            CosmeticFilterError::ProceduralFilterWithMultipleSelectors,
+        );
+        assert_eq!(
+            parse_cf("example.com##li:not(.a, :has-text(x))").unwrap_err(),
+            CosmeticFilterError::ProceduralFilterWithMultipleSelectors,
+        );
+        assert_eq!(
+            parse_cf("example.com##li:not(.a:has-text(x) > .b)").unwrap_err(),
+            CosmeticFilterError::UnsupportedSyntax,
+        );
+        assert_eq!(
+            parse_cf("##li:has(a:has-text(x))").unwrap_err(),
+            CosmeticFilterError::GenericAction,
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "css-validation")]
     fn unsupported() {
         assert!(parse_cf("yandex.*##.serp-item:if(:scope > div.organic div.organic__subtitle:matches-css-after(content: /[Рр]еклама/))").is_err());
         assert!(parse_cf(

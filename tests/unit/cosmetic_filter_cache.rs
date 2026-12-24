@@ -461,6 +461,22 @@ mod cosmetic_cache_tests {
 
     #[test]
     #[cfg(feature = "css-validation")]
+    fn nested_procedural_filter() {
+        let cfcache =
+            CosmeticFilterCache::from_rules(vec!["brave.com##li:has(> span:has-text(Why Brave))"]);
+        let resources = ResourceStorage::default();
+
+        let out = cfcache.hostname_cosmetic_resources(&resources, "brave.com", false);
+        let mut expected = UrlSpecificResources::empty();
+        expected.procedural_actions.insert(
+            r#"{"selector":[{"type":"css-selector","arg":"li"},{"type":"has","arg":[{"type":"css-selector","arg":" > span"},{"type":"has-text","arg":"Why Brave"}]}]}"#
+                .to_string(),
+        );
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    #[cfg(feature = "css-validation")]
     fn procedural_actions() {
         let cfcache = CosmeticFilterCache::from_rules(vec![
             "example.com##div:has(video):remove()",
