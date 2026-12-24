@@ -144,6 +144,12 @@ pub enum CosmeticFilterOperator {
     MinTextLength(String),
     Upward(String),
     Xpath(String),
+    /// A `:has` with procedural operators in its argument. A `:has` without any is plain CSS, and
+    /// is included in a `CssSelector` instead.
+    Has(Vec<CosmeticFilterOperator>),
+    /// A `:not` with procedural operators in its argument. A `:not` without any is plain CSS, and
+    /// is included in a `CssSelector` instead.
+    Not(Vec<CosmeticFilterOperator>),
 }
 
 pub(crate) enum CosmeticFilterLocationType {
@@ -704,37 +710,6 @@ mod css_validation {
             return Err(CosmeticFilterError::InvalidCssSelector);
         }
 
-        fn has_procedural_operator(selector: &selectors::parser::Selector<SelectorImpl>) -> bool {
-            let mut iter = selector.iter();
-            loop {
-                for component in iter.by_ref() {
-                    if is_procedural_operator(component) {
-                        return true;
-                    }
-                }
-                if iter.next_sequence().is_none() {
-                    break false;
-                }
-            }
-        }
-
-        fn is_procedural_operator(c: &selectors::parser::Component<SelectorImpl>) -> bool {
-            use selectors::parser::Component;
-            // Avoid using `to_procedural_operator.is_some()`, which will re-allocate the argument string.
-            matches!(
-                c,
-                Component::NonTSPseudoClass(NonTSPseudoClass::HasText(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesAttr(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCss(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCssBefore(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCssAfter(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesPath(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::MinTextLength(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::Upward(_))
-                    | Component::NonTSPseudoClass(NonTSPseudoClass::Xpath(_))
-            )
-        }
-
         if let Some(prelude) = prelude {
             if !prelude.slice().iter().any(has_procedural_operator) {
                 // There are no procedural filters, so all selectors use standard CSS.
@@ -744,88 +719,176 @@ mod css_validation {
                 )]);
             }
 
-            if prelude.slice().len() != 1 {
-                // Procedural filters don't work well with multiple selectors
-                return Err(CosmeticFilterError::ProceduralFilterWithMultipleSelectors);
-            }
-
-            // Safe; early return if length is not 1
-            let selector = prelude.slice().iter().next().unwrap();
-
-            /// Shim for items returned by `selectors::parser::SelectorIter`. Sequences and
-            /// components iterate in opposite directions, but we want to process them in a
-            /// consistent order, so they need to be manually collected and reversed.
-            enum SelectorsPart<'a> {
-                /// `SelectorIter` iterates over `Component`s from left-to-right.
-                Component(&'a selectors::parser::Component<SelectorImpl>),
-                /// `SelectorIter` iterates over sequences of `Component`s separated by
-                /// `Combinator`s from right-to-left.
-                Combinator(selectors::parser::Combinator),
-            }
-
-            // Collect the selector parts into `parts` in right-to-left order, reversing the
-            // components of each sequence as necessary.
-            let mut parts = vec![];
-            let mut iter = selector.iter();
-            loop {
-                // Manual iteration/collection necessary due to `SelectorIter`'s multi-iterator
-                // construction.
-                // - `.rev()` cannot work directly because it's not a fixed-size iterator.
-                // - `.collect()` cannot work because it takes ownership of the iterator, which is
-                //                still required later for `next_sequence`.
-                let mut components = vec![];
-                for component in iter.by_ref() {
-                    components.push(SelectorsPart::Component(component));
-                }
-                parts.extend(components.into_iter().rev());
-                if let Some(combinator) = iter.next_sequence() {
-                    parts.push(SelectorsPart::Combinator(combinator));
-                } else {
-                    break;
-                }
-            }
-
-            // We can now prepare `output` by iterating over all the parts of the selector in
-            // left-to-right order.
-            let mut pending_css_selector = String::new();
-            let mut output = vec![];
-            for part in parts.into_iter().rev() {
-                use selectors::parser::Component;
-                match part {
-                    SelectorsPart::Component(Component::NonTSPseudoClass(c)) => {
-                        if let Some(procedural_operator) = c.to_procedural_operator() {
-                            if !pending_css_selector.is_empty() {
-                                output.push(CosmeticFilterOperator::CssSelector(
-                                    pending_css_selector,
-                                ));
-                                pending_css_selector = String::new();
-                            }
-                            output.push(procedural_operator);
-                        } else {
-                            c.to_css(&mut pending_css_selector)
-                                .map_err(|_| CosmeticFilterError::InvalidCssSelector)?;
-                        }
-                    }
-                    SelectorsPart::Component(other) => {
-                        other
-                            .to_css(&mut pending_css_selector)
-                            .map_err(|_| CosmeticFilterError::InvalidCssSelector)?;
-                    }
-                    SelectorsPart::Combinator(combinator) => {
-                        combinator
-                            .to_css(&mut pending_css_selector)
-                            .map_err(|_| CosmeticFilterError::InvalidCssSelector)?;
-                    }
-                }
-            }
-            if !pending_css_selector.is_empty() {
-                output.push(CosmeticFilterOperator::CssSelector(pending_css_selector));
-            }
-
-            Ok(output)
+            to_procedural_operators(&prelude, OperatorContext::Rule)
         } else {
             Err(CosmeticFilterError::InvalidCssSelector)
         }
+    }
+
+    fn has_procedural_operator(selector: &selectors::parser::Selector<SelectorImpl>) -> bool {
+        let mut iter = selector.iter();
+        loop {
+            for component in iter.by_ref() {
+                if is_procedural_operator(component) {
+                    return true;
+                }
+            }
+            if iter.next_sequence().is_none() {
+                break false;
+            }
+        }
+    }
+
+    fn is_procedural_operator(c: &selectors::parser::Component<SelectorImpl>) -> bool {
+        use selectors::parser::Component;
+        if let Component::Negation(list) = c {
+            return list.slice().iter().any(has_procedural_operator);
+        }
+        // Avoid using `to_procedural_operator.is_some()`, which will re-allocate the argument string.
+        matches!(
+            c,
+            Component::NonTSPseudoClass(NonTSPseudoClass::HasText(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesAttr(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCss(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCssBefore(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesCssAfter(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MatchesPath(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::MinTextLength(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::Upward(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::Xpath(_))
+                | Component::NonTSPseudoClass(NonTSPseudoClass::Has(_))
+        )
+    }
+
+    /// Where a selector with procedural operators appears, which determines how its CSS parts are
+    /// matched.
+    #[derive(Clone, Copy)]
+    enum OperatorContext {
+        /// The full selector of a rule.
+        Rule,
+        /// The argument of a `:has`. Each step moves on from the elements matched by the previous
+        /// one, starting from the element `:has` is applied to, so every combinator has to start a
+        /// new CSS selector.
+        Has,
+        /// The argument of a `:not`. It's matched against the element `:not` is applied to, so it
+        /// can't move on to other elements with a combinator after a procedural operator.
+        Not,
+    }
+
+    /// Splits a selector with procedural operators into a sequence of plain CSS selectors and
+    /// procedural operators.
+    fn to_procedural_operators(
+        list: &selectors::SelectorList<SelectorImpl>,
+        context: OperatorContext,
+    ) -> Result<Vec<CosmeticFilterOperator>, CosmeticFilterError> {
+        if list.slice().len() != 1 {
+            // Procedural filters don't work well with multiple selectors
+            return Err(CosmeticFilterError::ProceduralFilterWithMultipleSelectors);
+        }
+
+        // Safe; early return if length is not 1
+        let selector = list.slice().iter().next().unwrap();
+
+        /// Shim for items returned by `selectors::parser::SelectorIter`. Sequences and
+        /// components iterate in opposite directions, but we want to process them in a
+        /// consistent order, so they need to be manually collected and reversed.
+        enum SelectorsPart<'a> {
+            /// `SelectorIter` iterates over `Component`s from left-to-right.
+            Component(&'a selectors::parser::Component<SelectorImpl>),
+            /// `SelectorIter` iterates over sequences of `Component`s separated by
+            /// `Combinator`s from right-to-left.
+            Combinator(selectors::parser::Combinator),
+        }
+
+        // Collect the selector parts into `parts` in right-to-left order, reversing the
+        // components of each sequence as necessary.
+        let mut parts = vec![];
+        let mut iter = selector.iter();
+        loop {
+            // Manual iteration/collection necessary due to `SelectorIter`'s multi-iterator
+            // construction.
+            // - `.rev()` cannot work directly because it's not a fixed-size iterator.
+            // - `.collect()` cannot work because it takes ownership of the iterator, which is
+            //                still required later for `next_sequence`.
+            let mut components = vec![];
+            for component in iter.by_ref() {
+                components.push(SelectorsPart::Component(component));
+            }
+            parts.extend(components.into_iter().rev());
+            if let Some(combinator) = iter.next_sequence() {
+                parts.push(SelectorsPart::Combinator(combinator));
+            } else {
+                break;
+            }
+        }
+
+        // We can now prepare `output` by iterating over all the parts of the selector in
+        // left-to-right order.
+        let mut pending_css_selector = String::new();
+        let mut after_combinator = false;
+        let mut output = vec![];
+        for part in parts.into_iter().rev() {
+            use selectors::parser::Component;
+            let component = match part {
+                SelectorsPart::Component(component) => component,
+                SelectorsPart::Combinator(combinator) => {
+                    match context {
+                        OperatorContext::Has if !pending_css_selector.is_empty() => {
+                            output.push(CosmeticFilterOperator::CssSelector(std::mem::take(
+                                &mut pending_css_selector,
+                            )));
+                        }
+                        OperatorContext::Not if !output.is_empty() => {
+                            return Err(CosmeticFilterError::UnsupportedSyntax);
+                        }
+                        _ => (),
+                    }
+                    combinator
+                        .to_css(&mut pending_css_selector)
+                        .map_err(|_| CosmeticFilterError::InvalidCssSelector)?;
+                    after_combinator = true;
+                    continue;
+                }
+            };
+            let procedural_operator = match component {
+                Component::NonTSPseudoClass(NonTSPseudoClass::Has(list)) => {
+                    Some(CosmeticFilterOperator::Has(to_procedural_operators(
+                        list,
+                        OperatorContext::Has,
+                    )?))
+                }
+                Component::Negation(list) if is_procedural_operator(component) => {
+                    Some(CosmeticFilterOperator::Not(to_procedural_operators(
+                        list,
+                        OperatorContext::Not,
+                    )?))
+                }
+                Component::NonTSPseudoClass(c) => c.to_procedural_operator(),
+                _ => None,
+            };
+            if let Some(procedural_operator) = procedural_operator {
+                if after_combinator {
+                    // A combinator needs a selector on its right side to be valid CSS.
+                    pending_css_selector.push('*');
+                }
+                if !pending_css_selector.is_empty() {
+                    output.push(CosmeticFilterOperator::CssSelector(std::mem::take(
+                        &mut pending_css_selector,
+                    )));
+                }
+                output.push(procedural_operator);
+            } else {
+                component
+                    .to_css(&mut pending_css_selector)
+                    .map_err(|_| CosmeticFilterError::InvalidCssSelector)?;
+            }
+            after_combinator = false;
+        }
+        if !pending_css_selector.is_empty() {
+            output.push(CosmeticFilterOperator::CssSelector(pending_css_selector));
+        }
+
+        Ok(output)
     }
 
     struct QualifiedRuleParserImpl {
@@ -976,6 +1039,24 @@ mod css_validation {
             }
             .unwrap_or(name.as_ref());
             match canonical_name {
+                "has" => {
+                    // Without a nested procedural operator, this is handled below as native CSS.
+                    let nested = arguments.try_parse(|arguments| {
+                        let list = selectors::SelectorList::parse(
+                            self,
+                            arguments,
+                            selectors::parser::ParseRelative::ForHas,
+                        )?;
+                        if list.slice().iter().any(has_procedural_operator) {
+                            Ok(list)
+                        } else {
+                            Err(arguments.new_custom_error(SelectorParseErrorKind::InvalidState))
+                        }
+                    });
+                    if let Ok(list) = nested {
+                        return Ok(NonTSPseudoClass::Has(list));
+                    }
+                }
                 "has-text" => {
                     let text = to_css_nested(arguments)?;
                     return Ok(NonTSPseudoClass::HasText(text));
@@ -1056,7 +1137,7 @@ mod css_validation {
     /// about a parsed selector. For performance, the actual content of parsed selectors is
     /// discarded as much as possible - it only matters whether the returned `Result` is `Ok` or
     /// `Err`.
-    #[derive(Debug, Clone)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
     struct SelectorImpl;
 
     impl selectors::parser::SelectorImpl for SelectorImpl {
@@ -1174,6 +1255,8 @@ mod css_validation {
         Upward(String),
         /// The `:xpath` procedural operator.
         Xpath(String),
+        /// The `:has` or `:-abp-has` pseudoclass, with procedural operators in its argument.
+        Has(selectors::SelectorList<SelectorImpl>),
         /// Any native CSS pseudoclass that isn't a procedural operator. Second argument contains inner arguments, if present.
         AnythingElse(String, Option<String>),
     }
@@ -1201,6 +1284,7 @@ mod css_validation {
                 Self::MinTextLength(text) => write!(dest, "min-text-length({text})")?,
                 Self::Upward(text) => write!(dest, "upward({text})")?,
                 Self::Xpath(text) => write!(dest, "xpath({text})")?,
+                Self::Has(list) => write!(dest, "has({})", list.to_css_string())?,
                 Self::AnythingElse(name, None) => write!(dest, "{name}")?,
                 Self::AnythingElse(name, Some(args)) => write!(dest, "{name}({args})")?,
             }
