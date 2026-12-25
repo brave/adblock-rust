@@ -609,6 +609,17 @@ mod parse_tests {
                 ..Default::default()
             },
         );
+        check_parse_result(
+            r#"brave.com##::-webkit-scrollbar-thumb:hover:style(background: red !important)"#,
+            CosmeticFilterBreakdown {
+                selector: SelectorType::PlainCss(r#"::-webkit-scrollbar-thumb:hover"#.to_string()),
+                hostnames: sort_domains(vec!["brave.com"]),
+                action: Some(CosmeticFilterAction::Style(
+                    "background: red !important".into(),
+                )),
+                ..Default::default()
+            },
+        );
     }
 
     #[test]
@@ -1366,6 +1377,41 @@ mod css_validation_tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn pseudo_classes_after_pseudo_element() {
+        for selector in [
+            "::-webkit-scrollbar-thumb:hover",
+            "::-webkit-scrollbar-thumb:ACTIVE",
+            "::-webkit-scrollbar-thumb:not(:hover)",
+            "::-webkit-scrollbar-button:single-button:vertical:decrement:hover",
+            "::-webkit-scrollbar-button:horizontal:increment:window-inactive",
+            "#example-range::-webkit-slider-thumb:hover",
+            "input::file-selector-button:focus-visible",
+        ] {
+            assert_eq!(
+                validate_css_selector(selector, false),
+                Ok(vec![CosmeticFilterOperator::CssSelector(
+                    selector.to_string()
+                )]),
+                "{selector}"
+            );
+        }
+
+        for selector in [
+            "::-webkit-scrollbar-thumb:first-child",
+            "::-webkit-scrollbar-thumb:unknown",
+            "::-webkit-scrollbar-thumb:hover(x)",
+            "::-webkit-scrollbar-thumb:has-text(x)",
+            "::-webkit-scrollbar-thumb:hover:has-text(x)",
+            "::-webkit-scrollbar-thumb:hover.class",
+        ] {
+            assert!(
+                validate_css_selector(selector, false).is_err(),
+                "{selector}"
+            );
+        }
     }
 
     #[test]
