@@ -1183,8 +1183,21 @@ mod css_validation {
         fn is_active_or_hover(&self) -> bool {
             false
         }
+        /// `selectors` only allows pseudo-classes after a pseudo-element if this returns `true`, so
+        /// the ones for styling scrollbars are included as well.
         fn is_user_action_state(&self) -> bool {
-            false
+            let Self::AnythingElse(name, None) = self else {
+                return false;
+            };
+            cssparser::match_ignore_ascii_case! { name,
+                // https://drafts.csswg.org/selectors-4/#useraction-pseudos
+                "active" | "focus" | "focus-visible" | "focus-within" | "hover" => true,
+                // https://webkit.org/blog/363/styling-scrollbars/
+                "corner-present" | "decrement" | "disabled" | "double-button" | "enabled" | "end"
+                | "horizontal" | "increment" | "no-button" | "single-button" | "start"
+                | "vertical" | "window-inactive" => true,
+                _ => false,
+            }
         }
     }
 
@@ -1243,6 +1256,10 @@ mod css_validation {
 
     impl selectors::parser::PseudoElement for PseudoElement {
         type Impl = SelectorImpl;
+
+        fn accepts_state_pseudo_classes(&self) -> bool {
+            true
+        }
 
         fn valid_after_slotted(&self) -> bool {
             true
