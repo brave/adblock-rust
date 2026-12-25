@@ -83,9 +83,9 @@ mod tests {
             assert_eq!(debug_info.source_info[0].cosmetic_filter_count, 43451);
         }
         let expected_hash: u64 = if cfg!(feature = "css-validation") {
-            13116051545809959296
+            13823560888379517188
         } else {
-            4750190665133972246
+            15820572229655246636
         };
 
         assert_eq!(
@@ -1173,6 +1173,66 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
         ));
         assert!(result.should_block());
         assert_eq!(result.redirect, None);
+    }
+
+    /// Checks a script loaded by `palia.th.gl` against `rules`.
+    fn check_redirect_rules(rules: &[&str]) -> crate::blocker::BlockerResult {
+        let mut resource =
+            Resource::simple("noopjs", MimeType::ApplicationJavascript, "(() => {})()");
+        resource.aliases.push("noop.js".to_string());
+        let mut engine = Engine::new_with_list_text(rules.join("\n"));
+        engine.use_resources([resource]);
+        engine.check_network_request(&to_req(
+            "https://cdn.example/lib.js",
+            "https://palia.th.gl/",
+            "script",
+        ))
+    }
+
+    /// `$redirect-rule` never blocks on its own, even with `$important` (th.gl rules).
+    #[test]
+    fn important_redirect_rule_does_not_block() {
+        let rule = "*$script,3p,redirect-rule=noop.js,domain=th.gl,important";
+
+        // Nothing else blocks the request.
+        let result = check_redirect_rules(&[rule]);
+        assert!(!result.should_block());
+        assert!(!result.important);
+
+        // Blocked by another rule: the redirect applies.
+        let result = check_redirect_rules(&[rule, "||cdn.example^"]);
+        assert!(result.should_block());
+        assert!(result.redirect.is_some());
+
+        // An exception for the blocking rule still wins.
+        let result = check_redirect_rules(&[rule, "||cdn.example^", "@@||cdn.example^$script"]);
+        assert!(!result.should_block());
+
+        // `$redirect` with `$important` still blocks by itself.
+        let result = check_redirect_rules(&[
+            "||cdn.example^$script,redirect=noopjs,important",
+            "@@||cdn.example^$script",
+        ]);
+        assert!(result.should_block());
+        assert!(result.important);
+    }
+
+    /// A `$redirect-rule` exception cancels the redirect, not the block.
+    #[test]
+    fn redirect_rule_exception_does_not_unblock() {
+        let exception = "@@||cdn.example^$script,redirect-rule=noop.js";
+
+        let result = check_redirect_rules(&["||cdn.example^", exception]);
+        assert!(result.should_block());
+
+        let rule = "*$script,redirect-rule=noop.js";
+        let result = check_redirect_rules(&["||cdn.example^", rule, exception]);
+        assert!(result.should_block());
+        assert_eq!(result.redirect, None);
+
+        let rule = "*$script,redirect-rule=noop.js,important";
+        let result = check_redirect_rules(&["||cdn.example^", rule, exception]);
+        assert!(result.should_block());
     }
 
     /// `$to=` on exception and `$important` rules (brave-main-list.txt, smartech rules).

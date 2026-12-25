@@ -299,14 +299,16 @@ impl<'a, 'f> NetworkRulesBuilder<'a, 'f> {
             FilterId::RemoveParam
         } else if filter.is_generic_hide() {
             FilterId::GenericHide
+        } else if filter.is_redirect() && !filter.also_block_redirect() {
+            // `$redirect-rule` never blocks or allows requests on its own, even
+            // with `$important` or as an exception.
+            return;
         } else if filter.is_exception() {
             FilterId::Exceptions
         } else if filter.is_important() {
             FilterId::Importants
-        } else if (filter.is_redirect() && filter.also_block_redirect()) || !filter.is_redirect() {
-            FilterId::Filters
         } else {
-            return;
+            FilterId::Filters
         };
 
         self.add_filter_internal(filter, debug_data, list_id, builder);
