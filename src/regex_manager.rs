@@ -166,13 +166,9 @@ where
 {
     // Escape special regex characters: |.$+?{}()[]\
     static SPECIAL_RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"([\|\.\$\+\?\{\}\(\)\[\]])").unwrap());
+        LazyLock::new(|| Regex::new(r"([\\\|\.\$\+\?\{\}\(\)\[\]])").unwrap());
     // * can match anything
     static WILDCARD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\*").unwrap());
-    // ^ can match any separator or the end of the pattern
-    static ANCHOR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\^(.)").unwrap());
-    // ^ can match any separator or the end of the pattern
-    static ANCHOR_RE_EOL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\^$").unwrap());
 
     let mut escaped_patterns = Vec::with_capacity(filters.len());
     for filter_str in filters {
@@ -192,13 +188,17 @@ where
             let repl = WILDCARD_RE.replace_all(&repl, ".*");
             // in adblock rules, '^' is a separator.
             // The separator character is anything but a letter, a digit, or one of the following: _ - . %
-            let repl = ANCHOR_RE.replace_all(&repl, "(?:[^\\w\\d\\._%-])$1");
-            let repl = ANCHOR_RE_EOL.replace_all(&repl, "(?:[^\\w\\d\\._%-]|$)");
+            // At the end of the pattern, it also matches the end of the URL.
+            let (body, trailing_separator) = match repl.strip_suffix('^') {
+                Some(body) => (body, "(?:[^\\w\\d\\._%-]|$)"),
+                None => (repl.as_ref(), ""),
+            };
+            let body = body.replace('^', "(?:[^\\w\\d\\._%-])");
 
             // Should match start or end of url
             let left_anchor = if is_left_anchor { "^" } else { "" };
             let right_anchor = if is_right_anchor { "$" } else { "" };
-            let filter = format!("{left_anchor}{repl}{right_anchor}");
+            let filter = format!("{left_anchor}{body}{trailing_separator}{right_anchor}");
 
             escaped_patterns.push(filter);
         }

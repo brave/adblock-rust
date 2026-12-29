@@ -1290,6 +1290,37 @@ mod match_tests {
     }
 
     #[test]
+    // Backslashes in plain patterns are literal characters, not regex escapes.
+    fn check_pattern_backslash_is_literal() {
+        let url = r"https://gamer.no/?module=Tumedia\DFProxy\Modules";
+        filter_match_url(r"||gamer.no/?module=Tumedia\DFProxy\Modules", url, true);
+        filter_match_url(r"||gamer.no/?module=Tumedia\DFProxy\Modules^", url, true);
+        filter_match_url(r"||gamer.no/*Tumedia\DFProxy\Modules", url, true);
+
+        filter_match_url(r"?a=x\d^", r"https://example.com/?a=x\d", true);
+        filter_match_url(r"?a=x\d^", "https://example.com/?a=x5", false);
+    }
+
+    #[test]
+    fn check_pattern_backslash_does_not_break_other_filters() {
+        // These filters are fused into a single regex by the optimizer.
+        let engine = crate::Engine::new_with_list_text("/ads*x.js\n/ads*\\m");
+        let request =
+            request::Request::new("https://example.com/ads/1/x.js", "", "script", "").unwrap();
+        assert!(engine.check_network_request(&request).should_block());
+    }
+
+    #[test]
+    fn check_pattern_consecutive_separators() {
+        filter_match_url("/ads^^x", "https://example.com/ads//x", true);
+        filter_match_url("/ads^^x", "https://example.com/ads/x", false);
+        filter_match_url("/ads^^^x", "https://example.com/ads/?/x", true);
+        // Only the last separator can match the end of the URL.
+        filter_match_url("/ads^^", "https://example.com/ads/", true);
+        filter_match_url("/ads^^", "https://example.com/ads", false);
+    }
+
+    #[test]
     #[cfg(feature = "debug-info")]
     fn check_lookaround_regex_handled() {
         {
