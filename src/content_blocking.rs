@@ -532,7 +532,7 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                 push_if_flag!(FROM_XMLHTTPREQUEST, Raw);
                 push_if_flag!(FROM_FONT, Font);
                 push_if_flag!(FROM_POPUP, Popup);
-                // TODO - `Document`, when implemented
+                push_if_flag!(FROM_DOCUMENT);
 
                 if !unsupported_flags.is_empty() && types.is_empty() {
                     return Err(CbRuleCreationFailure::NoSupportedNetworkOptions(

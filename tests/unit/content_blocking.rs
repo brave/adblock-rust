@@ -827,6 +827,28 @@ mod filterset_tests {
     }
 
     #[test]
+    fn skip_document_only_filters() -> Result<(), ()> {
+        use crate::content_blocking::CbResourceType;
+
+        let mixed = "||example.com^$document,image";
+        let mut set = FilterSet::new(true);
+        set.add_filters(
+            ["||example.com^$document", "@@||example.com^$doc", mixed],
+            Default::default(),
+        );
+
+        let (cb_rules, used_rules) = set.into_content_blocking()?;
+        assert_eq!(used_rules, [mixed]);
+        assert_eq!(cb_rules.len(), 2); // Image rule plus the first-party document exception.
+        assert_eq!(
+            cb_rules[0].trigger.resource_type,
+            Some([CbResourceType::Image].into())
+        );
+
+        Ok(())
+    }
+
+    #[test]
     fn ignore_unsupported_rules() -> Result<(), ()> {
         let mut set = FilterSet::new(true);
         set.add_filters(FILTER_LIST, Default::default());
