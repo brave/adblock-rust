@@ -827,6 +827,38 @@ mod filterset_tests {
     }
 
     #[test]
+    fn convert_from_alias() -> Result<(), ()> {
+        let list = [
+            "/siropu/am/core.min.js$script,important,from=~audi-sport.net|~hifiwigwam.com",
+            "@@||cdn.example^$from=|news.example|Blog.example,script",
+            "@@||video.example^$domain=old.example,from=new.example",
+            "@@||legacy.example^$~domain=example.org",
+        ];
+        let mut set = FilterSet::new(true);
+        set.add_filters(list, Default::default());
+
+        let (cb_rules, used_rules) = set.into_content_blocking()?;
+        assert_eq!(used_rules, list);
+        assert_eq!(
+            cb_rules[0].trigger.unless_domain.as_ref().unwrap(),
+            &["*audi-sport.net", "*hifiwigwam.com"]
+        );
+        assert_eq!(
+            cb_rules[1].trigger.if_domain.as_ref().unwrap(),
+            &["*news.example", "*blog.example"]
+        );
+        assert_eq!(
+            cb_rules[2].trigger.if_domain.as_ref().unwrap(),
+            &["*new.example"]
+        );
+        assert_eq!(
+            cb_rules[3].trigger.if_domain.as_ref().unwrap(),
+            &["*example.org"]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn ignore_unsupported_rules() -> Result<(), ()> {
         let mut set = FilterSet::new(true);
         set.add_filters(FILTER_LIST, Default::default());
@@ -836,9 +868,20 @@ mod filterset_tests {
                 // unicode characters
                 "||rgmechanics.info/uploads/660х90_",
                 "||insaattrendy.com/Upload/bükerbanner*.jpg",
-                // from domain
-                "/siropu/am/core.min.js$script,important,from=~audi-sport.net|~hifiwigwam.com",
+                // mixed source domains and destination restrictions
+                "/test.js^$from=example.com|~news.example.com",
+                "/test.js^$domain=example.com,from=~news.example.com",
+                "/test.js^$from=example.com|~/news/",
+                "/test.js^$from=/news/|~example.com",
+                "/test.js^$from=old.example|~/news/,from=example.com",
+                "/test.js^$from=|~example.com",
+                "/test.js^$from=example.com,to=cdn.example.com",
                 "/test.js^$to=example.com",
+                // Empty or unrepresentable source constraints
+                "/test.js^$from=",
+                "/test.js^$from=\u{fffd}.example",
+                "/test.js^$from=example.com,method=post",
+                "/test.js^$from=example.com,document",
                 // leading zero-width space
                 r#"​##a[href^="https://www.g2fame.com/"] > img"#,
                 // unsupported domains
