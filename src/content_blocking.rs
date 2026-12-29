@@ -4,7 +4,7 @@ use crate::filters::cosmetic::CosmeticFilter;
 use crate::filters::network::{NetworkFilter, NetworkFilterFeaturesMask, NetworkFilterMask};
 use crate::lists::ParsedLine;
 
-use memchr::{memchr as find_char, memmem};
+use memchr::memchr as find_char;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -224,8 +224,7 @@ pub enum CbRuleCreationFailure {
     ScriptletInjectionsNotSupported,
     /// Valid content blocking rules can only include ASCII characters.
     RuleContainsNonASCII,
-    /// `from` as a `domain` alias is not currently supported in content blocking syntax.
-    /// `to` is similarly not supported.
+    /// The domain constraint cannot be converted, e.g. a `to` destination restriction.
     FromNotSupported,
     /// Content blocking rules cannot support procedural cosmetic filter operators.
     ProceduralCosmeticFiltersUnsupported,
@@ -432,32 +431,35 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                 return Err(CbRuleCreationFailure::FromNotSupported);
             }
 
-            let (if_domain, unless_domain) = if v.opt_domains.is_some()
-                || v.opt_not_domains.is_some()
-            {
-                let mut if_domain = vec![];
-                let mut unless_domain = vec![];
+            if v.opt_domains.is_some() && v.opt_not_domains.is_some() {
+                return Err(CbRuleCreationFailure::UnlessAndIfDomainTogetherUnsupported);
+            }
 
-                // Unwraps are okay here - any rules with opt_domains or opt_not_domains must have
-                // an options section delimited by a '$' character, followed by a `domain=` option.
-                let opts = &raw_line[find_char(b'$', raw_line.as_bytes()).unwrap() + "$".len()..];
-                let domain_start_index =
-                    if let Some(index) = memmem::find(opts.as_bytes(), b"domain=") {
-                        index
-                    } else {
-                        return Err(CbRuleCreationFailure::FromNotSupported);
-                    };
-                let domains_start = &opts[domain_start_index + "domain=".len()..];
-                let domains = if let Some(comma) = find_char(b',', domains_start.as_bytes()) {
-                    &domains_start[..comma]
-                } else {
-                    domains_start
+            let mut if_domain = vec![];
+            let mut unless_domain = vec![];
+            if v.opt_domains.is_some() || v.opt_not_domains.is_some() {
+                // Parsed domain lists are sorted. Preserve the order of the last source option.
+                let (_, opts) = raw_line
+                    .rsplit_once('$')
+                    .ok_or(CbRuleCreationFailure::FromNotSupported)?;
+                let (name, domains) = opts
+                    .rsplit(',')
+                    .filter_map(|opt| opt.trim_start_matches('~').split_once('='))
+                    .find(|(name, _)| matches!(*name, "domain" | "from"))
+                    .ok_or(CbRuleCreationFailure::FromNotSupported)?;
+
+                // Dropping regex domains, methods or document-only constraints could broaden a rule.
+                if name == "from"
+                    && (opts.contains('/')
+                        || v.mask.intersects(NetworkFilterMask::FROM_ANY_METHODS)
+                        || !v.mask.intersects(
+                            NetworkFilterMask::FROM_NETWORK_TYPES | NetworkFilterMask::FROM_POPUP,
+                        ))
+                {
+                    return Err(CbRuleCreationFailure::FromNotSupported);
                 }
-                .split('|');
 
-                let mut any_invalid = false;
-
-                domains.for_each(|domain| {
+                for domain in domains.split('|') {
                     let (collection, domain) =
                         if let Some(domain_stripped) = domain.strip_prefix('~') {
                             (&mut unless_domain, domain_stripped)
@@ -465,35 +467,25 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                             (&mut if_domain, domain)
                         };
 
-                    // $domain=/<regex>/ unsupported for now
-                    if domain.starts_with("/") {
-                        any_invalid = true;
-                        return;
+                    // An empty entry must not become a wildcard.
+                    if domain.is_empty() || domain.starts_with('/') {
+                        continue;
                     }
 
                     let lowercase = domain.to_lowercase();
                     let normalized_domain = if lowercase.is_ascii() {
                         lowercase
                     } else {
-                        // The network filter has already parsed successfully, so this should be
-                        // safe
-                        idna::domain_to_ascii(&lowercase).unwrap()
+                        idna::domain_to_ascii(&lowercase)
+                            .map_err(|_| CbRuleCreationFailure::RuleContainsNonASCII)?
                     };
 
                     collection.push(format!("*{normalized_domain}"));
-                });
-
-                if any_invalid && if_domain.len() == 0 && unless_domain.len() == 0 {
-                    return Err(CbRuleCreationFailure::NoSupportedDomains);
                 }
 
-                (non_empty(if_domain), non_empty(unless_domain))
-            } else {
-                (None, None)
-            };
-
-            if if_domain.is_some() && unless_domain.is_some() {
-                return Err(CbRuleCreationFailure::UnlessAndIfDomainTogetherUnsupported);
+                if if_domain.is_empty() && unless_domain.is_empty() {
+                    return Err(CbRuleCreationFailure::NoSupportedDomains);
+                }
             }
 
             let blocking_type = if v.mask.contains(NetworkFilterMask::IS_EXCEPTION) {
@@ -557,8 +549,8 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
                 trigger: CbTrigger {
                     url_filter,
                     load_type,
-                    if_domain,
-                    unless_domain,
+                    if_domain: non_empty(if_domain),
+                    unless_domain: non_empty(unless_domain),
                     resource_type,
                     url_filter_is_case_sensitive,
                     ..Default::default()
