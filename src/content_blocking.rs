@@ -200,6 +200,9 @@ pub enum CbRuleCreationFailure {
     NetworkCspUnsupported,
     /// Network rules with removeparam options cannot be supported in content blocking syntax.
     NetworkRemoveparamUnsupported,
+    /// Network rules with method options are not converted. Only newer WebKit versions have a
+    /// `request-method` trigger field.
+    NetworkMethodUnsupported,
     /// Content blocking syntax only supports a subset of regex features, namely:
     /// - Matching any character with “.”.
     /// - Matching ranges with the range syntax [a-b].
@@ -331,6 +334,9 @@ impl TryFrom<NetworkFilter<'_>> for CbRuleEquivalent {
             }
             if v.is_removeparam() {
                 return Err(CbRuleCreationFailure::NetworkRemoveparamUnsupported);
+            }
+            if v.mask.intersects(NetworkFilterMask::FROM_ANY_METHODS) {
+                return Err(CbRuleCreationFailure::NetworkMethodUnsupported);
             }
 
             let load_type = if v
