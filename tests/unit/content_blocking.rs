@@ -839,6 +839,11 @@ mod filterset_tests {
                 // from domain
                 "/siropu/am/core.min.js$script,important,from=~audi-sport.net|~hifiwigwam.com",
                 "/test.js^$to=example.com",
+                // request methods
+                "||example.com/api$method=post",
+                "||example.com/api$method=get|head",
+                "||example.com/api$method=~get",
+                "@@||example.com/api$method=get",
                 // leading zero-width space
                 r#"​##a[href^="https://www.g2fame.com/"] > img"#,
                 // unsupported domains
