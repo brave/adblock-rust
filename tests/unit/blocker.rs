@@ -183,6 +183,40 @@ mod blocker_tests {
     }
 
     #[test]
+    fn badfilter_ignores_noop_option() {
+        let filters = [
+            "||foo.com$image,domain=bar.com,_,badfilter",
+            "||foo.com$image,domain=bar.com",
+        ];
+        let url_results = [(
+            Request::new("https://foo.com", "https://bar.com", "image", "").unwrap(),
+            false,
+        )];
+
+        let request_expectations: Vec<_> = url_results.into_iter().collect();
+
+        test_requests_filters(filters, &request_expectations);
+    }
+
+    /// uBO's lists replace some filters with a copy that has a `$reason=`.
+    #[test]
+    fn badfilter_does_not_cancel_filter_with_reason() {
+        let filters = [
+            "||foo.com^$doc,badfilter",
+            "||foo.com^$doc",
+            "||foo.com^$doc,reason=tracker",
+        ];
+        let url_results = [(
+            Request::new("https://foo.com", "https://foo.com", "document", "").unwrap(),
+            true,
+        )];
+
+        let request_expectations: Vec<_> = url_results.into_iter().collect();
+
+        test_requests_filters(filters, &request_expectations);
+    }
+
+    #[test]
     fn badfilter_does_not_cancel_similar_filter() {
         let filters = [
             "||foo.com$domain=bar.com|foo.com,badfilter",

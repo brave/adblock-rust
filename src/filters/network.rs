@@ -40,6 +40,9 @@ bitflags::bitflags! {
     /// Specifies that a redirect rule should also create a corresponding block rule.
     /// This is used to avoid returning two separate rules from `NetworkFilter::parse`.
     const ALSO_BLOCK_REDIRECT = 1 << 5;
+
+    /// Keeps `||foo.com^$doc,badfilter` from cancelling `||foo.com^$doc,reason=tracker`.
+    const HAS_REASON = 1 << 6;
   }
 }
 
@@ -727,6 +730,9 @@ impl<'a> NetworkFilter<'a> {
                                 HttpMethod::Post => apply_method!(FROM_POST, enabled),
                             }
                         }
+                    }
+                    NetworkFilterOption::Reason => {
+                        features_mask.set(NetworkFilterFeaturesMask::HAS_REASON, true)
                     }
                 }
             });
