@@ -168,6 +168,22 @@ mod match_tests {
         hosts_filter_match_url("tracker.com", "https://xtracker.com/ad", false);
     }
 
+    #[test]
+    fn terminal_hostname_label_boundary() {
+        let repeated = "https://target.test.nottarget.test/ad";
+        filter_match_url("||target.test^", repeated, false);
+        hosts_filter_match_url("target.test", repeated, false);
+        // An infix anchor can still use the earlier occurrence.
+        filter_match_url("||target.test", repeated, true);
+        filter_match_url("||.target.test^", "https://cdn.target.test/ad", true);
+        filter_match_url("||target.test^", "https://cdn.target.test./ad", true);
+        filter_match_url(
+            "||target.test^",
+            "https://target.test.nottarget.test./ad",
+            false,
+        );
+    }
+
     fn filter_match_url(filter: &str, url: &str, matching: bool) {
         let network_filter = NetworkFilter::parse(filter, true, Default::default()).unwrap();
         let request = request::Request::new(url, "https://example.com", "other", "").unwrap();
