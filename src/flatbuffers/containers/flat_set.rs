@@ -31,8 +31,7 @@ where
     }
 
     pub fn contains(&self, key: I) -> bool {
-        let index = self.keys.partition_point(|x| *x < key);
-        index < self.keys.len() && self.keys.get(index) == key
+        self.keys.contains_value(key)
     }
 
     #[inline(always)]

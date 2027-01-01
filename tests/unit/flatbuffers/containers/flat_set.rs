@@ -50,11 +50,10 @@ mod tests {
         builder.finish(root, None);
 
         // Load from the serialized test flatbuffer.
-        use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
+        use crate::flatbuffers::unsafe_tools::scalar_index;
         let data = builder.finished_data();
         let root = fb_test::root_as_test_root(data).unwrap();
-        let set =
-            FlatSetView::<u64, &[u64]>::new(fb_vector_to_slice(root.test_uint_set().unwrap()));
+        let set = FlatSetView::<u64, _>::new(scalar_index(root.test_uint_set().unwrap()));
 
         assert_eq!(set.len(), 2);
         assert!(set.contains(1));
