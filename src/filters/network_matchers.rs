@@ -308,8 +308,17 @@ where
                         .strip_suffix('.')
                         .unwrap_or(&request.hostname);
                     let filter_hostname = hostname.strip_suffix('.').unwrap_or(hostname);
-                    request_hostname.len() == filter_hostname.len()        // if lengths are equal, hostname equality is implied by anchoring check
-                          || request_hostname.ends_with(filter_hostname)
+                    // The earlier anchoring check may have matched a different occurrence.
+                    let Some(prefix) = request_hostname.strip_suffix(filter_hostname) else {
+                        return false;
+                    };
+                    filter_hostname.is_empty()
+                        || hostname_label_anchored(
+                            filter_hostname,
+                            request_hostname,
+                            prefix.len(),
+                            false,
+                        )
                 } else {
                     check_pattern_right_anchor_filter(mask, filters, request)
                 }

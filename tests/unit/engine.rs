@@ -1449,4 +1449,40 @@ trustedSetLocalStorageItem("mol.ads.cmp.tcf.cache", "{\"getTCData\":{\"cmpId\":2
             requests.len()
         );
     }
+
+    #[test]
+    fn terminal_hostname_blocks_and_exceptions() {
+        for (rules, exception) in [
+            ("||target.test^$script", false),
+            ("*$script\n@@||target.test^$script", true),
+        ] {
+            let engine = Engine::new_with_list_text(rules);
+            for (host, hit) in [
+                ("target.test", true),
+                ("cdn.target.test", true),
+                ("nottarget.test", false),
+                ("target.test.nottarget.test", false),
+                ("nottarget.test.target.test", true),
+                ("xtarget.test.target.test", true),
+                ("target.test.other.test", false),
+            ] {
+                let url = format!("https://{host}/file.js");
+                for kind in ["script", "image"] {
+                    let req = Request::new(&url, "https://source.test/", kind, "get").unwrap();
+                    let result = engine.check_network_request(&req);
+                    let script = kind == "script";
+                    assert_eq!(
+                        result.should_block(),
+                        script && hit != exception,
+                        "{rules} on {host} ({kind})"
+                    );
+                    assert_eq!(
+                        result.exception.is_some(),
+                        script && exception && hit,
+                        "{rules} on {host} ({kind})"
+                    );
+                }
+            }
+        }
+    }
 }
