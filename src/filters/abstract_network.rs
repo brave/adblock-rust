@@ -93,6 +93,7 @@ pub(crate) enum NetworkFilterOption<'a> {
     Font(bool),
     All,
     Method(Vec<(bool, HttpMethod)>),
+    Reason,
 }
 
 impl NetworkFilterOption<'_> {
@@ -308,6 +309,10 @@ fn parse_filter_options<'a>(
                 }
                 NetworkFilterOption::Method(methods)
             }
+            // One or more underscores are a placeholder, used to keep long filters readable.
+            (_, _) if !raw_option.is_empty() && raw_option.bytes().all(|b| b == b'_') => continue,
+            // The text that uBO shows when the filter blocks a page. It doesn't affect matching.
+            ("reason", false) if !value.is_empty() => NetworkFilterOption::Reason,
             (_, _) => return Err(NetworkFilterError::UnrecognisedOption),
         });
     }

@@ -1306,6 +1306,52 @@ mod parse_tests {
     }
 
     #[test]
+    fn ignores_noop_and_reason_options() {
+        for (rule, equivalent) in [
+            ("||foo.com^$_", "||foo.com^"),
+            (
+                "||foo.com^$script,_,domain=bar.com",
+                "||foo.com^$script,domain=bar.com",
+            ),
+            ("||foo.com^$_,script,___,3p,_", "||foo.com^$script,3p"),
+            ("||foo.com^$all,reason=malicious", "||foo.com^$all"),
+            (
+                r#"||foo.com^$doc,reason="Not the official site""#,
+                "||foo.com^$doc",
+            ),
+            (
+                "*$all,reason=Scam: https://foo.com/?a=b,domain=bar.com",
+                "*$all,domain=bar.com",
+            ),
+        ] {
+            let filter = NetworkFilter::parse(rule, true, Default::default()).unwrap();
+            let expected = NetworkFilter::parse(equivalent, true, Default::default()).unwrap();
+            assert_eq!(
+                NetworkFilterBreakdown::from(&filter),
+                NetworkFilterBreakdown::from(&expected),
+                "rule: {rule}",
+            );
+        }
+
+        for rule in [
+            "||foo.com^$~_",
+            "||foo.com^$_=",
+            "||foo.com^$_=bar",
+            "||foo.com^$_script",
+            "||foo.com^$script,",
+            "||foo.com^$all,reason",
+            "||foo.com^$all,reason=",
+            "||foo.com^$all,~reason=malicious",
+        ] {
+            assert_eq!(
+                NetworkFilter::parse(rule, true, Default::default()).err(),
+                Some(NetworkFilterError::UnrecognisedOption),
+                "rule: {rule}",
+            );
+        }
+    }
+
+    #[test]
     fn handles_unsupported_options() {
         let options = vec!["genericblock", "inline-script", "popunder", "woot"];
 
