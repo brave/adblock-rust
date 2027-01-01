@@ -230,6 +230,11 @@ mod tests {
         // Verify get_hash is stable.
         // If the value changes, update ADBLOCK_RUST_DAT_VERSION.
         let message = "If the value changes, update ADBLOCK_RUST_DAT_VERSION.";
+        // FxHasher uses pointer-sized state. This value was independently
+        // measured on both MIPS byte orders with the locked rustc-hash.
+        #[cfg(target_pointer_width = "32")]
+        assert_eq!(get_hash(&"adblock-rust"), 836552810, "{message}");
+        #[cfg(target_pointer_width = "64")]
         assert_eq!(get_hash(&"adblock-rust"), 5391703202028078439, "{message}");
     }
 }

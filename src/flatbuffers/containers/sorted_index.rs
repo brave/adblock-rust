@@ -4,15 +4,29 @@ use crate::flatbuffers::containers::fb_index::FbIndex;
 
 // Represents sorted sequence to perform the binary search.
 pub(crate) trait SortedIndex<I>: FbIndex<I> {
+    #[inline]
+    fn contains_value(&self, key: I) -> bool
+    where
+        I: Ord,
+    {
+        let index = self.partition_point(|x| *x < key);
+        index < self.len() && self.get(index) == key
+    }
+
     fn partition_point<F>(&self, predicate: F) -> usize
     where
         F: FnMut(&I) -> bool;
 }
 
-// Implementation for slices. Prefer using this with fb_vector_to_slice
+// Implementation for slices. Prefer using this with scalar_index
 // if possible, because it faster than getting values with flatbuffer's
 // get method.
 impl<I: Ord + Copy> SortedIndex<I> for &[I] {
+    #[inline]
+    fn contains_value(&self, key: I) -> bool {
+        crate::utils::bin_lookup(self, key)
+    }
+
     #[inline(always)]
     fn partition_point<F>(&self, predicate: F) -> usize
     where

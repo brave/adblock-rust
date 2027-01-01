@@ -9,9 +9,9 @@ use memchr::memmem;
 
 use crate::filters::filter_data_context::DomainId;
 use crate::filters::network::{NetworkFilterMask, NetworkFilterMaskHelper};
+use crate::flatbuffers::containers::sorted_index::SortedIndex;
 use crate::regex_manager::RegexManager;
 use crate::request;
-use crate::utils;
 
 /// Index within `hostname` of the occurrence of `filter_hostname` that
 /// hostname-anchors a filter, i.e. one that starts at the beginning of
@@ -490,16 +490,13 @@ pub fn check_options(mask: NetworkFilterMask, request: &request::Request) -> boo
 
 #[inline]
 pub fn check_included_domains_mapped<'a>(
-    opt_domains: Option<&[DomainId]>,
+    opt_domains: Option<impl SortedIndex<DomainId>>,
     hostname_ids: impl FnOnce() -> Option<&'a [DomainId]>,
 ) -> bool {
     // Hostname must be among these domains to match
     if let Some(included_domains) = opt_domains.as_ref() {
         if let Some(ids) = hostname_ids() {
-            if ids
-                .iter()
-                .all(|id| !utils::bin_lookup(included_domains, *id))
-            {
+            if ids.iter().all(|id| !included_domains.contains_value(*id)) {
                 return false;
             }
         } else {
@@ -512,15 +509,12 @@ pub fn check_included_domains_mapped<'a>(
 
 #[inline]
 pub fn check_excluded_domains_mapped<'a>(
-    opt_not_domains: Option<&[DomainId]>,
+    opt_not_domains: Option<impl SortedIndex<DomainId>>,
     hostname_ids: impl FnOnce() -> Option<&'a [DomainId]>,
 ) -> bool {
     if let Some(excluded_domains) = opt_not_domains.as_ref() {
         if let Some(ids) = hostname_ids() {
-            if ids
-                .iter()
-                .any(|id| utils::bin_lookup(excluded_domains, *id))
-            {
+            if ids.iter().any(|id| excluded_domains.contains_value(*id)) {
                 return false;
             }
         } else {

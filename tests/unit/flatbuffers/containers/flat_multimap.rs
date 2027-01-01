@@ -139,14 +139,12 @@ mod tests {
         builder.finish(root, None);
 
         // Load from the serialized test flatbuffer.
-        use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
+        use crate::flatbuffers::unsafe_tools::scalar_index;
         let data = builder.finished_data();
         let root = fb_test::root_as_test_root(data).unwrap();
         let flat_map = root.test_uint_map().unwrap();
-        let map = FlatMultiMapView::<u64, u32, &[u64]>::new(
-            fb_vector_to_slice(flat_map.keys()),
-            flat_map.values(),
-        );
+        let map =
+            FlatMultiMapView::<u64, u32, _>::new(scalar_index(flat_map.keys()), flat_map.values());
 
         assert_eq!(map.total_size(), 3);
         assert_eq!(map.get(1).unwrap().collect::<Vec<_>>(), vec![10]);

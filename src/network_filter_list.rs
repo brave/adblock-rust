@@ -9,7 +9,7 @@ use crate::filters::filter_data_context::{FilterDataContext, RequestContext};
 use crate::filters::flatbuffer_generated::fb;
 use crate::filters::network::{NetworkFilterMask, NetworkMatchable};
 use crate::flatbuffers::containers::flat_multimap::FlatMultiMapView;
-use crate::flatbuffers::unsafe_tools::fb_vector_to_slice;
+use crate::flatbuffers::unsafe_tools::{ScalarIndex, scalar_index};
 use crate::regex_manager::RegexManager;
 use crate::sourcemap::FilterRuleDebugInfo;
 use crate::utils::{Hash, ShortHash, to_short_hash};
@@ -38,28 +38,32 @@ pub(crate) struct NetworkFilterList<'a> {
     pub(crate) filter_data_context: &'a FilterDataContext,
 }
 
-type FlatNetworkFilterMap<'a> =
-    FlatMultiMapView<'a, ShortHash, ForwardsUOffset<fb::NetworkFilter<'a>>, &'a [ShortHash]>;
+type FlatNetworkFilterMap<'a> = FlatMultiMapView<
+    'a,
+    ShortHash,
+    ForwardsUOffset<fb::NetworkFilter<'a>>,
+    ScalarIndex<'a, ShortHash>,
+>;
 
 impl NetworkFilterList<'_> {
     pub fn get_filter_map(&self) -> FlatNetworkFilterMap<'_> {
         let filters_list = &self.list;
         FlatNetworkFilterMap::new(
-            fb_vector_to_slice(filters_list.filter_map_index()),
+            scalar_index(filters_list.filter_map_index()),
             filters_list.filter_map_values(),
         )
     }
 
     pub fn get_opt_domains_map(&self) -> FlatNetworkFilterMap<'_> {
         FlatNetworkFilterMap::new(
-            fb_vector_to_slice(self.list.opt_domains_map_index()),
+            scalar_index(self.list.opt_domains_map_index()),
             self.list.opt_domains_map_values(),
         )
     }
 
     pub fn get_opt_to_domains_map(&self) -> FlatNetworkFilterMap<'_> {
         FlatNetworkFilterMap::new(
-            fb_vector_to_slice(self.list.opt_to_domains_map_index()),
+            scalar_index(self.list.opt_to_domains_map_index()),
             self.list.opt_to_domains_map_values(),
         )
     }

@@ -7,12 +7,37 @@ use std::panic::{RefUnwindSafe, UnwindSafe};
 // Minimum alignment for the beginning of the flatbuffer data.
 pub(crate) const MIN_ALIGNMENT: usize = 8;
 
-/// Converts a flatbuffers Vector to a slice.
-/// # Safety
-/// This function uses unsafe code to convert flatbuffer vector bytes to a slice.
-/// It asserts the vector data is properly aligned and sized.
+// FlatBuffers store scalars little-endian. On big-endian hosts, keep the
+// typed vector so both binary search and iteration decode each value.
+#[cfg(target_endian = "big")]
+pub(crate) type ScalarIndex<'a, T> = flatbuffers::Vector<'a, T>;
+#[cfg(target_endian = "little")]
+pub(crate) type ScalarIndex<'a, T> = &'a [T];
+
+#[cfg(target_endian = "big")]
 #[inline(always)]
-pub fn fb_vector_to_slice<T>(vector: flatbuffers::Vector<'_, T>) -> &[T] {
+pub(crate) fn scalar_index<T>(vector: flatbuffers::Vector<'_, T>) -> ScalarIndex<'_, T> {
+    vector
+}
+
+#[cfg(target_endian = "little")]
+/// A scalar that can be borrowed directly from the wire on little-endian hosts.
+///
+/// # Safety
+/// All bit patterns must be valid and the layout must match FlatBuffers.
+pub(crate) unsafe trait IndexScalar: Copy {}
+
+// SAFETY: these fixed-width unsigned integers have no invalid representations.
+#[cfg(target_endian = "little")]
+unsafe impl IndexScalar for u32 {}
+#[cfg(target_endian = "little")]
+unsafe impl IndexScalar for u64 {}
+
+#[cfg(target_endian = "little")]
+#[inline(always)]
+pub(crate) fn scalar_index<T: IndexScalar>(
+    vector: flatbuffers::Vector<'_, T>,
+) -> ScalarIndex<'_, T> {
     let bytes = vector.bytes();
 
     const fn static_assert_alignment<T>() {
@@ -25,6 +50,8 @@ pub fn fb_vector_to_slice<T>(vector: flatbuffers::Vector<'_, T>) -> &[T] {
 
     assert!(bytes.len().is_multiple_of(std::mem::size_of::<T>()));
     assert!((bytes.as_ptr() as usize).is_multiple_of(std::mem::align_of::<T>()));
+    // SAFETY: IndexScalar guarantees the representation, alignment and size
+    // were checked above, and the slice borrows the original vector data.
     unsafe {
         std::slice::from_raw_parts(
             bytes.as_ptr() as *const T,
@@ -41,7 +68,7 @@ pub fn fb_vector_to_slice<T>(vector: flatbuffers::Vector<'_, T>) -> &[T] {
 //    `from_raw` or `from_owned_bytes`, or accepted by `Engine::deserialize` or
 //    `Engine::deserialize_from_owner` after the same-version DAT checksum matched.
 // 2. self.data() is aligned to MIN_ALIGNMENT bytes.
-//    This is necessary for fb_vector_to_slice.
+//    This is necessary for scalar_index.
 pub(crate) type BytesOwner = Box<dyn AsRef<[u8]> + Send + Sync>;
 
 pub(crate) struct VerifiedFlatbufferMemory {
